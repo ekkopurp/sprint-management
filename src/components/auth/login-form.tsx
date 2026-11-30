@@ -93,7 +93,7 @@ export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
       <p className="text-center text-sm text-[var(--muted)]">
         No account?{" "}
         <Link
-          href="/signup"
+          href={nextPath === "/home" ? "/signup" : `/signup?next=${encodeURIComponent(nextPath)}`}
           className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
         >
           Sign up

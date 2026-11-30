@@ -1,6 +1,19 @@
 import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
+import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
+import { listMyWorkspaces } from "@/lib/workspaces/data";
+
+async function HeaderSwitcher() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const workspaces = await listMyWorkspaces(user.id);
+  return <WorkspaceSwitcher workspaces={workspaces} />;
+}
 
 async function UserMenu() {
   const supabase = await createClient();
@@ -27,13 +40,20 @@ export function AppHeader() {
   return (
     <header className="border-b border-[var(--border)] bg-white">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <div className="flex items-baseline gap-3">
-          <span className="text-sm font-semibold tracking-tight text-[var(--ink)]">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/home"
+            className="text-sm font-semibold tracking-tight text-[var(--ink)]"
+          >
             Sprint Management
-          </span>
-          <span className="hidden text-xs text-[var(--muted)] sm:inline">
-            Double the Donation
-          </span>
+          </Link>
+          <Suspense
+            fallback={
+              <div className="h-8 w-36 animate-pulse rounded-md bg-[var(--surface-2)]" />
+            }
+          >
+            <HeaderSwitcher />
+          </Suspense>
         </div>
         <Suspense
           fallback={

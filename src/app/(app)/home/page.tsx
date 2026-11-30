@@ -1,17 +1,26 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getCurrentUser, listMyWorkspaces } from "@/lib/workspaces/data";
+
 /**
- * Empty authenticated shell after login.
- * Workspaces / backlog / board arrive in later phases.
+ * Landing after sign-in: no active workspace → onboarding, otherwise the first one
+ * (alphabetical). Use the workspace switcher in the header to change.
  */
 export default function HomePage() {
   return (
-    <main className="flex flex-1 flex-col gap-3">
-      <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
-        Home
-      </h1>
-      <p className="max-w-lg text-sm leading-relaxed text-[var(--muted)]">
-        You are signed in. Workspace onboarding, backlog, and the sprint board
-        land in later phases — this shell is the Phase 1 auth checkpoint.
-      </p>
-    </main>
+    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading…</p>}>
+      <HomeRedirect />
+    </Suspense>
   );
+}
+
+async function HomeRedirect(): Promise<never> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const workspaces = (await listMyWorkspaces(user.id)).filter(
+    (w) => !w.archived_at,
+  );
+  if (workspaces.length === 0) redirect("/onboarding");
+  redirect(`/w/${workspaces[0].slug}`);
 }

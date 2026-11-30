@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LoginForm } from "@/components/auth/login-form";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 export default function LoginPage({
   searchParams,
@@ -22,8 +23,7 @@ async function LoginFormFromParams({
   searchParams: Promise<{ next?: string }>;
 }) {
   const params = await searchParams;
-  const nextPath =
-    params.next && params.next.startsWith("/") ? params.next : "/home";
+  const nextPath = safeNextPath(params.next);
 
   return <LoginForm nextPath={nextPath} />;
 }

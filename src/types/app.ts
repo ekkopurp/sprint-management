@@ -1,4 +1,5 @@
 import type {
+  InviteStatus,
   SprintStatus,
   TicketPriority,
   TicketSize,
@@ -45,3 +46,60 @@ export const DEFAULT_KANBAN_STAGES = [
   { position: 6, name: "Deployed (PO to Check)", is_done: false },
   { position: 7, name: "Done", is_done: true },
 ] as const;
+
+/** Workspace row as used by the switcher / layout. */
+export type WorkspaceListItem = {
+  id: string;
+  name: string;
+  slug: string;
+  archived_at: string | null;
+  role: WorkspaceRole;
+};
+
+export type WorkspaceAccess = WorkspaceListItem;
+
+export type MemberRow = {
+  id: string;
+  user_id: string;
+  role: WorkspaceRole;
+  created_at: string;
+  email: string;
+  display_name: string | null;
+};
+
+export type PendingInviteRow = {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  status: InviteStatus;
+  expires_at: string;
+  created_at: string;
+};
+
+export type MyPendingInvite = {
+  invite_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  role: WorkspaceRole;
+  expires_at: string;
+};
+
+export type InvitePreview = {
+  invite_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  workspace_archived: boolean;
+  role: WorkspaceRole;
+  invited_email: string;
+  status: InviteStatus;
+  expires_at: string;
+  email_matches: boolean;
+  already_member: boolean;
+};
+
+export type ActionState = {
+  error?: string;
+  success?: string;
+  inviteLink?: string;
+  inviteEmail?: string;
+} | null;

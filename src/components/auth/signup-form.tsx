@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-export function SignupForm() {
+export function SignupForm({ nextPath = "/home" }: { nextPath?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +29,7 @@ export function SignupForm() {
         email: email.trim(),
         password,
         options: {
-          emailRedirectTo: `${origin}/auth/callback`,
+          emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
           data: {
             display_name: displayName.trim() || undefined,
           },
@@ -51,7 +51,7 @@ export function SignupForm() {
         return;
       }
 
-      router.push("/home");
+      router.push(nextPath);
       router.refresh();
     } catch {
       setError("Could not sign up. Check that Supabase env vars are set.");
@@ -126,7 +126,7 @@ export function SignupForm() {
         <p className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--ink)]">
           {info}{" "}
           <Link
-            href="/login"
+            href={nextPath === "/home" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}
             className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
           >
             Go to sign in
@@ -145,7 +145,7 @@ export function SignupForm() {
       <p className="text-center text-sm text-[var(--muted)]">
         Already have an account?{" "}
         <Link
-          href="/login"
+          href={nextPath === "/home" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}
           className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
         >
           Sign in
