@@ -1,0 +1,218 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
+import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { TicketForm } from "@/components/backlog/ticket-form";
+import { CommentForm } from "@/components/comments/comment-form";
+import { CommentList } from "@/components/comments/comment-list";
+import { cardClass } from "@/components/ui/styles";
+import { mentionHandleFor } from "@/lib/comments/mentions";
+import { formatTimestamp, memberLabel } from "@/lib/format";
+import { canAdmin, canComment, canEditTickets } from "@/lib/rbac";
+import {
+  getTicketByNumber,
+  listOpenEpics,
+  listSprints,
+  listTicketComments,
+  listWorkspaceTags,
+} from "@/lib/tickets/data";
+import {
+  getCurrentUser,
+  getWorkspaceAccess,
+  listWorkspaceMembers,
+} from "@/lib/workspaces/data";
+
+export default function TicketPage({
+  params,
+}: {
+  params: Promise<{ workspaceSlug: string; ticketNumber: string }>;
+}) {
+  return (
+    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading ticket…</p>}>
+      <Ticket params={params} />
+    </Suspense>
+  );
+}
+
+async function Ticket({
+  params,
+}: {
+  params: Promise<{ workspaceSlug: string; ticketNumber: string }>;
+}) {
+  const { workspaceSlug, ticketNumber } = await params;
+  if (!/^[1-9]\d{0,8}$/.test(ticketNumber)) notFound();
+
+  const [workspace, user] = await Promise.all([
+    getWorkspaceAccess(workspaceSlug),
+    getCurrentUser(),
+  ]);
+  if (!workspace || !user) notFound();
+
+  const ticket = await getTicketByNumber(workspace.id, Number(ticketNumber));
+  if (!ticket) notFound();
+
+  const [members, sprints, epics, tags, comments] = await Promise.all([
+    listWorkspaceMembers(workspace.id),
+    listSprints(workspace.id),
+    listOpenEpics(workspace.id),
+    listWorkspaceTags(workspace.id),
+    listTicketComments(ticket.id),
+  ]);
+
+  const live = !workspace.archived_at;
+  const canEdit = canEditTickets(workspace.role) && live;
+  const canPost = canComment(workspace.role) && live;
+  const tagNames = ticket.tag_ids
+    .map((id) => tags.find((t) => t.id === id)?.name)
+    .filter((name): name is string => Boolean(name));
+
+  const assignee = members.find((m) => m.user_id === ticket.assignee_id);
+  const reporter = members.find((m) => m.user_id === ticket.reporter_id);
+  const sprint = sprints.find((s) => s.id === ticket.sprint_id);
+  const epic = epics.find((e) => e.id === ticket.epic_id);
+
+  const mentionChoices = members
+    .filter((m) => m.user_id !== user.id)
+    .map((m) => ({ handle: mentionHandleFor(m, members), label: memberLabel(m) }));
+
+  return (
+    <main className="flex max-w-3xl flex-col gap-6">
+      <div>
+        <Link
+          href={`/w/${workspace.slug}/backlog`}
+          className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
+        >
+          ← Back to backlog
+        </Link>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
+            <span className="text-[var(--muted)]">#{ticket.number}</span> {ticket.title}
+          </h1>
+          {canEdit ? (
+            <ArchiveTicketButton
+              workspaceSlug={workspace.slug}
+              ticketId={ticket.id}
+              archived={Boolean(ticket.archived_at)}
+            />
+          ) : null}
+        </div>
+        {ticket.archived_at ? (
+          <p
+            role="status"
+            className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          >
+            This ticket is archived
+            {canEdit ? ". Restore it to edit it or move it to a sprint." : "."}
+          </p>
+        ) : null}
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          Reported by {reporter ? memberLabel(reporter) : "someone who has since left"} ·{" "}
+          created {formatTimestamp(ticket.created_at)} · updated{" "}
+          {formatTimestamp(ticket.updated_at)}
+        </p>
+      </div>
+
+      {canEdit && !ticket.archived_at ? (
+        <section className={cardClass} aria-labelledby="details-heading">
+          <h2 id="details-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+            Details
+          </h2>
+          <TicketForm
+            mode="edit"
+            workspaceSlug={workspace.slug}
+            members={members}
+            sprints={sprints}
+            epics={epics}
+            ticket={ticket}
+            tagNames={tagNames.join(", ")}
+          />
+        </section>
+      ) : (
+        <section className={cardClass} aria-labelledby="details-heading">
+          <h2 id="details-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+            Details
+          </h2>
+          {!canEditTickets(workspace.role) ? (
+            <p className="mb-4 text-sm text-[var(--muted)]">
+              You have view access, so this ticket is read-only for you. You can still comment.
+            </p>
+          ) : null}
+          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-[var(--muted)]">Description</dt>
+              <dd className="mt-1 whitespace-pre-wrap break-words text-[var(--ink)]">
+                {ticket.description || <span className="text-[var(--muted)]">No description.</span>}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Type</dt>
+              <dd className="mt-1"><TypeBadge type={ticket.ticket_type} /></dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Priority</dt>
+              <dd className="mt-1"><PriorityBadge priority={ticket.priority} /></dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Size</dt>
+              <dd className="mt-1"><SizeBadge size={ticket.size} /></dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Assignee</dt>
+              <dd className="mt-1 text-[var(--ink)]">
+                {assignee ? memberLabel(assignee) : "Unassigned"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Sprint</dt>
+              <dd className="mt-1 text-[var(--ink)]">
+                {sprint ? `${sprint.name} (${sprint.status})` : "Backlog (no sprint)"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Epic</dt>
+              <dd className="mt-1 text-[var(--ink)]">{epic ? epic.title : "No epic"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-[var(--muted)]">Tags</dt>
+              <dd className="mt-1 flex flex-wrap gap-1">
+                {tagNames.length ? (
+                  tagNames.map((name) => <TagChip key={name} name={name} />)
+                ) : (
+                  <span className="text-[var(--muted)]">No tags</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      <section className={cardClass} aria-labelledby="comments-heading">
+        <h2 id="comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+          Comments ({comments.length})
+        </h2>
+        <CommentList
+          workspaceSlug={workspace.slug}
+          comments={comments}
+          members={members}
+          currentUserId={user.id}
+          isAdmin={canAdmin(workspace.role)}
+          canDelete={canPost}
+        />
+        {canPost ? (
+          <div className="mt-5 border-t border-[var(--border)] pt-4">
+            <CommentForm
+              workspaceSlug={workspace.slug}
+              ticketId={ticket.id}
+              mentionChoices={mentionChoices}
+            />
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-[var(--muted)]">
+            This workspace is archived, so comments are read-only.
+          </p>
+        )}
+      </section>
+    </main>
+  );
+}

@@ -1,0 +1,125 @@
+import Link from "next/link";
+import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
+import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
+import { memberLabel } from "@/lib/format";
+import type {
+  BacklogTicket,
+  EpicOption,
+  MemberRow,
+  SprintOption,
+  TagOption,
+} from "@/types/app";
+
+export function TicketTable({
+  workspaceSlug,
+  tickets,
+  members,
+  sprints,
+  epics,
+  tags,
+  canEdit,
+}: {
+  workspaceSlug: string;
+  tickets: BacklogTicket[];
+  members: MemberRow[];
+  sprints: SprintOption[];
+  epics: EpicOption[];
+  tags: TagOption[];
+  canEdit: boolean;
+}) {
+  const memberById = new Map(members.map((m) => [m.user_id, m]));
+  const sprintById = new Map(sprints.map((s) => [s.id, s]));
+  const epicById = new Map(epics.map((e) => [e.id, e]));
+  const tagById = new Map(tags.map((t) => [t.id, t]));
+
+  return (
+    <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-white shadow-sm">
+      <table className="w-full min-w-[56rem] text-left text-sm">
+        <thead className="border-b border-[var(--border)] bg-[var(--surface)] text-xs uppercase tracking-wide text-[var(--muted)]">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-medium">#</th>
+            <th scope="col" className="px-3 py-2 font-medium">Ticket</th>
+            <th scope="col" className="px-3 py-2 font-medium">Type</th>
+            <th scope="col" className="px-3 py-2 font-medium">Priority</th>
+            <th scope="col" className="px-3 py-2 font-medium">Size</th>
+            <th scope="col" className="px-3 py-2 font-medium">Assignee</th>
+            <th scope="col" className="px-3 py-2 font-medium">Sprint</th>
+            {canEdit ? (
+              <th scope="col" className="px-3 py-2 font-medium">
+                <span className="sr-only">Actions</span>
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--border)]">
+          {tickets.map((ticket) => {
+            const assignee = ticket.assignee_id ? memberById.get(ticket.assignee_id) : null;
+            const sprint = ticket.sprint_id ? sprintById.get(ticket.sprint_id) : null;
+            const epic = ticket.epic_id ? epicById.get(ticket.epic_id) : null;
+            const ticketTags = ticket.tag_ids
+              .map((id) => tagById.get(id))
+              .filter((t): t is TagOption => Boolean(t));
+            return (
+              <tr key={ticket.id} className="align-top">
+                <td className="whitespace-nowrap px-3 py-2 text-[var(--muted)]">
+                  {ticket.number}
+                </td>
+                <td className="px-3 py-2">
+                  <Link
+                    href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
+                    className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                  >
+                    {ticket.title}
+                  </Link>
+                  {epic || ticketTags.length ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {epic ? (
+                        <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs text-violet-900">
+                          Epic: {epic.title}
+                        </span>
+                      ) : null}
+                      {ticketTags.map((tag) => (
+                        <TagChip key={tag.id} name={tag.name} />
+                      ))}
+                    </div>
+                  ) : null}
+                </td>
+                <td className="px-3 py-2"><TypeBadge type={ticket.ticket_type} /></td>
+                <td className="px-3 py-2"><PriorityBadge priority={ticket.priority} /></td>
+                <td className="px-3 py-2"><SizeBadge size={ticket.size} /></td>
+                <td className="px-3 py-2 text-[var(--ink)]">
+                  {assignee ? memberLabel(assignee) : <span className="text-[var(--muted)]">Unassigned</span>}
+                </td>
+                <td className="px-3 py-2">
+                  {canEdit && !ticket.archived_at ? (
+                    <SprintMoveForm
+                      workspaceSlug={workspaceSlug}
+                      ticketId={ticket.id}
+                      ticketNumber={ticket.number}
+                      currentSprintId={ticket.sprint_id}
+                      sprints={sprints}
+                    />
+                  ) : sprint ? (
+                    <span>{sprint.name}</span>
+                  ) : (
+                    <span className="text-[var(--muted)]">Backlog</span>
+                  )}
+                </td>
+                {canEdit ? (
+                  <td className="px-3 py-2">
+                    <ArchiveTicketButton
+                      workspaceSlug={workspaceSlug}
+                      ticketId={ticket.id}
+                      archived={Boolean(ticket.archived_at)}
+                    />
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

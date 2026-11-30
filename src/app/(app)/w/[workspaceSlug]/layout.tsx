@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { WorkspaceNav } from "@/components/layout/workspace-nav";
 import { getWorkspaceAccess } from "@/lib/workspaces/data";
 
 export default function WorkspaceLayout({
@@ -30,6 +31,7 @@ async function WorkspaceGate({
 
   return (
     <div className="flex flex-1 flex-col gap-6">
+      <WorkspaceNav slug={workspace.slug} />
       {workspace.archived_at ? (
         <p
           role="status"

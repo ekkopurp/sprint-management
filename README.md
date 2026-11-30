@@ -6,13 +6,14 @@ Internal Project & Sprint Management app for Double the Donation.
 
 ## Current phase
 
-**Phase 2 — Workspaces, RBAC, onboarding:** create/switch workspaces, members + roles, invite links, archive. (Phase 1 auth shell: email/password login + signup, session proxy, sign out.)
+**Phase 3 — Backlog:** tickets (types, priority, sizes, tags), filters and sort, sprint moves, comments with @mentions, archive. (Phase 2: workspaces, roles, invites. Phase 1: email/password auth.)
 
 | Doc | Purpose |
 |-----|---------|
 | [docs/phase-0-setup.md](docs/phase-0-setup.md) | Link Supabase, Email provider, migrations, secrets |
 | [docs/phase-1-auth.md](docs/phase-1-auth.md) | Local auth test (`.env.local`, Site URL, confirm-email) |
 | [docs/phase-2-workspaces.md](docs/phase-2-workspaces.md) | Workspaces, roles, invites, SQL to run, local test steps |
+| [docs/phase-3-backlog.md](docs/phase-3-backlog.md) | Backlog, comments, SQL to run, local test steps |
 
 ### Secrets (never commit)
 

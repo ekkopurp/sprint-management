@@ -103,3 +103,41 @@ export type ActionState = {
   inviteLink?: string;
   inviteEmail?: string;
 } | null;
+
+export type SprintOption = {
+  id: string;
+  name: string;
+  status: SprintStatus;
+};
+
+export type EpicOption = { id: string; title: string };
+
+export type TagOption = { id: string; name: string };
+
+export type BacklogTicket = {
+  id: string;
+  number: number;
+  title: string;
+  description: string | null;
+  ticket_type: TicketType;
+  priority: TicketPriority;
+  size: TicketSize | null;
+  points: number | null;
+  stage_id: string;
+  sprint_id: string | null;
+  epic_id: string | null;
+  assignee_id: string | null;
+  reporter_id: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+  tag_ids: string[];
+};
+
+export type CommentRow = {
+  id: string;
+  author_id: string;
+  author_label: string;
+  body: string;
+  created_at: string;
+};
