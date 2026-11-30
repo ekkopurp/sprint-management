@@ -6,12 +6,13 @@ Internal Project & Sprint Management app for Double the Donation.
 
 ## Current phase
 
-**Phase 1 — Auth shell:** email/password login + signup, session proxy, protected `/home` shell, sign out.
+**Phase 2 — Workspaces, RBAC, onboarding:** create/switch workspaces, members + roles, invite links, archive. (Phase 1 auth shell: email/password login + signup, session proxy, sign out.)
 
 | Doc | Purpose |
 |-----|---------|
 | [docs/phase-0-setup.md](docs/phase-0-setup.md) | Link Supabase, Email provider, migrations, secrets |
 | [docs/phase-1-auth.md](docs/phase-1-auth.md) | Local auth test (`.env.local`, Site URL, confirm-email) |
+| [docs/phase-2-workspaces.md](docs/phase-2-workspaces.md) | Workspaces, roles, invites, SQL to run, local test steps |
 
 ### Secrets (never commit)
 
@@ -33,6 +34,8 @@ cp .env.example .env.local   # fill keys locally
 npm install
 npm run dev
 npm run build
+npm test         # unit tests
+npm run lint
 ```
 
 ### Migrations
@@ -42,4 +45,4 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-Or run `supabase/migrations/20261119200000_phase0_foundation.sql` in the Supabase SQL Editor.
+Or run each file in `supabase/migrations/` (oldest first: phase 0, then `20261130120000_phase2_workspaces_invites.sql`) in the Supabase SQL Editor.
