@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
+import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
+import { inputClass } from "@/components/ui/styles";
+import type { BoardTicket, SprintOption, StageRow } from "@/types/app";
+
+export function TicketCard({
+  workspaceSlug,
+  ticket,
+  stages,
+  sprints,
+  assigneeName,
+  dragging,
+  draggable,
+  canChangeStage,
+  canMoveSprint,
+  onDragStart,
+  onDragEnd,
+  onStageChange,
+}: {
+  workspaceSlug: string;
+  ticket: BoardTicket;
+  stages: StageRow[];
+  sprints: SprintOption[];
+  assigneeName: string | null;
+  dragging: boolean;
+  draggable: boolean;
+  canChangeStage: boolean;
+  canMoveSprint: boolean;
+  onDragStart: (ticketId: string, event: React.DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+  onStageChange: (ticketId: string, stageId: string) => void;
+}) {
+  return (
+    <li
+      data-ticket-id={ticket.id}
+      data-ticket-number={ticket.number}
+      draggable={draggable}
+      onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
+      onDragEnd={draggable ? onDragEnd : undefined}
+      className={`rounded-md border border-[var(--border)] bg-white p-3 shadow-sm ${
+        draggable ? "cursor-grab active:cursor-grabbing" : ""
+      } ${dragging ? "opacity-40" : ""}`}
+    >
+      <p className="text-sm font-medium leading-snug text-[var(--ink)]">
+        <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
+        <Link
+          href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
+          draggable={false}
+          className="hover:underline"
+        >
+          {ticket.title}
+        </Link>
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <TypeBadge type={ticket.ticket_type} />
+        <PriorityBadge priority={ticket.priority} />
+        <SizeBadge size={ticket.size} />
+      </div>
+      <p className="mt-2 truncate text-xs text-[var(--muted)]">
+        {assigneeName ? `Assigned to ${assigneeName}` : "Unassigned"}
+      </p>
+
+      {canChangeStage || canMoveSprint ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--ink)]">
+            Move…
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            {canChangeStage ? (
+              <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+                Stage
+                <select
+                  aria-label={`Stage for ticket #${ticket.number}`}
+                  value={ticket.stage_id}
+                  className={`${inputClass} py-1`}
+                  onChange={(event) => onStageChange(ticket.id, event.target.value)}
+                >
+                  {stages.map((stage) => (
+                    <option key={stage.id} value={stage.id}>
+                      {stage.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {canMoveSprint ? (
+              <div className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+                Sprint
+                <SprintMoveForm
+                  workspaceSlug={workspaceSlug}
+                  ticketId={ticket.id}
+                  ticketNumber={ticket.number}
+                  currentSprintId={ticket.sprint_id}
+                  sprints={sprints}
+                />
+              </div>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
+    </li>
+  );
+}

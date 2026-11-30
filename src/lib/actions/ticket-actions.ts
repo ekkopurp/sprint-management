@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { friendlyError } from "@/lib/actions/errors";
 import { requireTicketEditor, str } from "@/lib/actions/guards";
 import { isUuid } from "@/lib/tickets/options";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
@@ -13,14 +14,6 @@ type Editor = Extract<
 
 function refresh(slug: string) {
   revalidatePath(`/w/${slug}`, "layout");
-}
-
-/** Database guard rails raise readable messages; row-level-security failures do not. */
-function friendlyError(message: string): string {
-  if (message.includes("row-level security")) {
-    return "You do not have permission to do that.";
-  }
-  return message;
 }
 
 /**

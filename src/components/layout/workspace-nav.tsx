@@ -9,6 +9,11 @@ export function WorkspaceNav({ slug }: { slug: string }) {
   const items = [
     { href: base, label: "Overview", match: (p: string) => p === base },
     {
+      href: `${base}/board`,
+      label: "Board",
+      match: (p: string) => p.startsWith(`${base}/board`),
+    },
+    {
       href: `${base}/backlog`,
       label: "Backlog",
       match: (p: string) => p.startsWith(`${base}/backlog`),

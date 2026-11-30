@@ -6,7 +6,7 @@ Internal Project & Sprint Management app for Double the Donation.
 
 ## Current phase
 
-**Phase 3 — Backlog:** tickets (types, priority, sizes, tags), filters and sort, sprint moves, comments with @mentions, archive. (Phase 2: workspaces, roles, invites. Phase 1: email/password auth.)
+**Phase 4 — Sprint board:** sprints (planned, active, completed), a Kanban board with drag and drop, complete-sprint prompt, and board stage settings. (Phase 3: backlog with tickets, filters, comments and @mentions. Phase 2: workspaces, roles, invites. Phase 1: email/password auth.)
 
 | Doc | Purpose |
 |-----|---------|
@@ -14,6 +14,7 @@ Internal Project & Sprint Management app for Double the Donation.
 | [docs/phase-1-auth.md](docs/phase-1-auth.md) | Local auth test (`.env.local`, Site URL, confirm-email) |
 | [docs/phase-2-workspaces.md](docs/phase-2-workspaces.md) | Workspaces, roles, invites, SQL to run, local test steps |
 | [docs/phase-3-backlog.md](docs/phase-3-backlog.md) | Backlog, comments, SQL to run, local test steps |
+| [docs/phase-4-board.md](docs/phase-4-board.md) | Sprint board, stages, SQL to run, local test steps |
 
 ### Secrets (never commit)
 
@@ -46,4 +47,4 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-Or run each file in `supabase/migrations/` (oldest first: phase 0, then `20261130120000_phase2_workspaces_invites.sql`) in the Supabase SQL Editor.
+Or run each file in `supabase/migrations/` (oldest first: phase 0, then the phase 2, 3 and 4 files) in the Supabase SQL Editor.

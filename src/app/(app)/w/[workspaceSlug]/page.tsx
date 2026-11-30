@@ -53,8 +53,11 @@ async function Overview({
           Board stages
         </h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          These stages were added when the workspace was created. Only{" "}
-          <strong>Done</strong> counts as finished.
+          Every sprint board uses these columns. Only stages marked finished (<strong>Done</strong>{" "}
+          by default) count as done.{" "}
+          <Link href={`/w/${workspace.slug}/settings/stages`} className="underline">
+            {canAdmin(workspace.role) ? "Customize stages" : "View stage settings"}
+          </Link>
         </p>
         <ol className="mt-4 flex flex-wrap gap-2">
           {stages.map((stage) => (
@@ -75,8 +78,8 @@ async function Overview({
 
       <p className="text-sm text-[var(--muted)]">
         {canEditTickets(workspace.role)
-          ? "The sprint board arrives in the next phase. Plan your work in the Backlog."
-          : "You have read-only access to tickets. You can read the Backlog and comment on tickets."}
+          ? "Plan your work in the Backlog, then run it on the Board."
+          : "You have read-only access to tickets. You can read the Board and Backlog and comment on tickets."}
       </p>
     </main>
   );

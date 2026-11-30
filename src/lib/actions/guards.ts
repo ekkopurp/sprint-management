@@ -55,3 +55,15 @@ export async function requireCommenter(slug: string) {
   if (access.archived_at) return { error: ARCHIVED_MESSAGE };
   return { supabase, user, workspace: access };
 }
+
+/** Admin of a live (not archived) workspace: used for editing board stages. */
+export async function requireStageAdmin(slug: string) {
+  const guard = await requireWorkspaceAdmin(slug);
+  if ("error" in guard) return guard;
+  if (guard.workspace.archived_at) {
+    return {
+      error: "This workspace is archived, so board stages are read-only. Restore it first.",
+    };
+  }
+  return guard;
+}
