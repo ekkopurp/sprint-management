@@ -75,8 +75,8 @@ async function Overview({
 
       <p className="text-sm text-[var(--muted)]">
         {canEditTickets(workspace.role)
-          ? "Backlog and sprint board arrive in the next phases."
-          : "You have read-only access to tickets, and you can comment once tickets exist."}
+          ? "The sprint board arrives in the next phase. Plan your work in the Backlog."
+          : "You have read-only access to tickets. You can read the Backlog and comment on tickets."}
       </p>
     </main>
   );

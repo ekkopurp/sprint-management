@@ -1,0 +1,121 @@
+import type { TicketSize } from "@/lib/points";
+import type { TicketPriority, TicketType } from "@/types/database";
+import {
+  isTicketPriority,
+  isTicketSize,
+  isTicketType,
+  isUuid,
+} from "@/lib/tickets/options";
+import { parseTagNames } from "@/lib/tickets/tags";
+
+export const TITLE_MAX = 200;
+export const DESCRIPTION_MAX = 20000;
+export const COMMENT_MAX = 5000;
+
+export type TicketInput = {
+  title: string;
+  description: string | null;
+  ticket_type: TicketType;
+  priority: TicketPriority;
+  size: TicketSize | null;
+  sprint_id: string | null;
+  epic_id: string | null;
+  assignee_id: string | null;
+  tagNames: string[];
+};
+
+export type TicketInputResult =
+  | { ok: true; value: TicketInput }
+  | { ok: false; error: string };
+
+function optionalUuid(
+  raw: string,
+  label: string,
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  const value = raw.trim();
+  if (!value) return { ok: true, value: null };
+  if (!isUuid(value)) return { ok: false, error: `Choose a valid ${label}.` };
+  return { ok: true, value };
+}
+
+/** Validates the create/edit ticket form. `get` reads one form field as a string. */
+export function parseTicketInput(get: (key: string) => string): TicketInputResult {
+  const title = get("title").trim().replace(/\s+/g, " ");
+  if (!title) return { ok: false, error: "Give the ticket a title." };
+  if (title.length > TITLE_MAX) {
+    return { ok: false, error: `Title can be at most ${TITLE_MAX} characters.` };
+  }
+
+  const description = get("description").trim();
+  if (description.length > DESCRIPTION_MAX) {
+    return {
+      ok: false,
+      error: `Description can be at most ${DESCRIPTION_MAX} characters.`,
+    };
+  }
+
+  const ticketType = get("ticket_type");
+  if (!isTicketType(ticketType)) {
+    return { ok: false, error: "Choose a ticket type." };
+  }
+
+  const priority = get("priority");
+  if (!isTicketPriority(priority)) {
+    return { ok: false, error: "Choose a priority (high, medium or low)." };
+  }
+
+  const sizeRaw = get("size");
+  if (sizeRaw && !isTicketSize(sizeRaw)) {
+    return { ok: false, error: "Choose a size from XS to XL, or leave it blank." };
+  }
+
+  const sprint = optionalUuid(get("sprint_id"), "sprint");
+  if (!sprint.ok) return sprint;
+  const epic = optionalUuid(get("epic_id"), "epic");
+  if (!epic.ok) return epic;
+  const assignee = optionalUuid(get("assignee_id"), "assignee");
+  if (!assignee.ok) return assignee;
+
+  const tags = parseTagNames(get("tags"));
+  if (!tags.ok) return tags;
+
+  return {
+    ok: true,
+    value: {
+      title,
+      description: description || null,
+      ticket_type: ticketType,
+      priority,
+      size: sizeRaw ? (sizeRaw as TicketSize) : null,
+      sprint_id: sprint.value,
+      epic_id: epic.value,
+      assignee_id: assignee.value,
+      tagNames: tags.names,
+    },
+  };
+}
+
+/** Comment text: trimmed, 1..COMMENT_MAX characters. */
+export function validateCommentBody(raw: string): string | null {
+  const body = raw.trim();
+  if (!body) return "Write something before posting.";
+  if (body.length > COMMENT_MAX) {
+    return `Comments can be at most ${COMMENT_MAX} characters.`;
+  }
+  return null;
+}
+
+export const NAME_MAX = 80;
+
+/** Sprint / epic name: trimmed, 1..NAME_MAX characters. Returns the clean name or an error. */
+export function parseShortName(
+  raw: string,
+  label: string,
+): { ok: true; name: string } | { ok: false; error: string } {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: `Give the ${label} a name.` };
+  if (name.length > NAME_MAX) {
+    return { ok: false, error: `The ${label} name can be at most ${NAME_MAX} characters.` };
+  }
+  return { ok: true, name };
+}

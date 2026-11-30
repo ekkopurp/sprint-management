@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { canManageMembers } from "@/lib/rbac";
+import { canComment, canEditTickets, canManageMembers } from "@/lib/rbac";
 import { getWorkspaceAccess } from "@/lib/workspaces/data";
 
 /** Every Server Action must re-check the session: actions are reachable by direct POST. */
@@ -27,4 +27,31 @@ export async function requireWorkspaceAdmin(slug: string) {
 export function str(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value : "";
+}
+
+const ARCHIVED_MESSAGE =
+  "This workspace is archived, so tickets and comments are read-only. Ask an admin to restore it.";
+
+/** Admin or edit member of a live (not archived) workspace. */
+export async function requireTicketEditor(slug: string) {
+  const { supabase, user } = await requireUser();
+  const access = await getWorkspaceAccess(slug);
+  if (!access) return { error: "Workspace not found." as const };
+  if (!canEditTickets(access.role)) {
+    return { error: "You have view-only access, so you cannot change tickets." as const };
+  }
+  if (access.archived_at) return { error: ARCHIVED_MESSAGE };
+  return { supabase, user, workspace: access };
+}
+
+/** Any member (view and up) of a live workspace: used for commenting. */
+export async function requireCommenter(slug: string) {
+  const { supabase, user } = await requireUser();
+  const access = await getWorkspaceAccess(slug);
+  if (!access) return { error: "Workspace not found." as const };
+  if (!canComment(access.role)) {
+    return { error: "You do not have access to comment here." as const };
+  }
+  if (access.archived_at) return { error: ARCHIVED_MESSAGE };
+  return { supabase, user, workspace: access };
 }
