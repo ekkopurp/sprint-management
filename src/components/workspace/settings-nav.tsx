@@ -15,6 +15,7 @@ export function SettingsNav({
   const items = [
     { href: base, label: "General" },
     { href: `${base}/members`, label: "Members" },
+    { href: `${base}/stages`, label: "Board stages" },
     ...(isAdmin ? [{ href: `${base}/danger`, label: "Archive" }] : []),
   ];
 

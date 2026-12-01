@@ -141,3 +141,51 @@ export type CommentRow = {
   body: string;
   created_at: string;
 };
+
+export type StageRow = {
+  id: string;
+  name: string;
+  position: number;
+  is_done: boolean;
+};
+
+export type SprintRecord = {
+  id: string;
+  name: string;
+  goal: string | null;
+  status: SprintStatus;
+  starts_on: string | null;
+  ends_on: string | null;
+  created_at: string;
+};
+
+export type SprintTotals = {
+  tickets: number;
+  points: number;
+  doneTickets: number;
+  donePoints: number;
+};
+
+/** A card on the sprint board. Server order is the display order (stage, position, number). */
+export type BoardTicket = {
+  id: string;
+  number: number;
+  title: string;
+  ticket_type: TicketType;
+  priority: TicketPriority;
+  size: TicketSize | null;
+  points: number | null;
+  stage_id: string;
+  sprint_id: string | null;
+  assignee_id: string | null;
+  epic_id: string | null;
+};
+
+export type BacklogCandidate = {
+  id: string;
+  number: number;
+  title: string;
+  ticket_type: TicketType;
+  priority: TicketPriority;
+  size: TicketSize | null;
+};

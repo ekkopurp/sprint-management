@@ -108,7 +108,7 @@ async function Backlog({
             </summary>
             <p className="mb-4 mt-2 text-sm text-[var(--muted)]">
               A quick way to create a sprint or an epic so you can assign tickets to
-              them. The full sprint board and epic screens come in later phases.
+              them. Sprints also have their own page under Board; the full epic screens come later.
             </p>
             <PlanningPanel workspaceSlug={workspace.slug} />
           </details>
