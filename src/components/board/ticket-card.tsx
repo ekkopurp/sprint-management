@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { EpicChip } from "@/components/epics/epic-chip";
 import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
 import { inputClass } from "@/components/ui/styles";
-import type { BoardTicket, SprintOption, StageRow } from "@/types/app";
+import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
 
 export function TicketCard({
   workspaceSlug,
@@ -12,6 +13,7 @@ export function TicketCard({
   stages,
   sprints,
   assigneeName,
+  epic,
   dragging,
   draggable,
   canChangeStage,
@@ -25,6 +27,7 @@ export function TicketCard({
   stages: StageRow[];
   sprints: SprintOption[];
   assigneeName: string | null;
+  epic: BoardEpic | null;
   dragging: boolean;
   draggable: boolean;
   canChangeStage: boolean;
@@ -59,6 +62,11 @@ export function TicketCard({
         <PriorityBadge priority={ticket.priority} />
         <SizeBadge size={ticket.size} />
       </div>
+      {epic ? (
+        <div className="mt-2 flex">
+          <EpicChip workspaceSlug={workspaceSlug} epic={epic} />
+        </div>
+      ) : null}
       <p className="mt-2 truncate text-xs text-[var(--muted)]">
         {assigneeName ? `Assigned to ${assigneeName}` : "Unassigned"}
       </p>

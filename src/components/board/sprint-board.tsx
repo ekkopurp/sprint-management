@@ -9,7 +9,7 @@ import {
   dropBeforeId,
   type BoardMove,
 } from "@/lib/board/columns";
-import type { BoardTicket, SprintOption, StageRow } from "@/types/app";
+import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
 
 type DropTarget = { stageId: string; beforeId: string | null };
 
@@ -19,6 +19,7 @@ export function SprintBoard({
   tickets,
   sprints,
   assigneeNames,
+  epics,
   canChangeStage,
   canMoveSprint,
 }: {
@@ -27,6 +28,7 @@ export function SprintBoard({
   tickets: BoardTicket[];
   sprints: SprintOption[];
   assigneeNames: Record<string, string>;
+  epics: Record<string, BoardEpic>;
   /** Editor, sprint is active, workspace is live: tickets may change stage and be reordered. */
   canChangeStage: boolean;
   /** Editor, sprint is not completed, workspace is live: tickets may go to the backlog or another sprint. */
@@ -152,6 +154,7 @@ export function SprintBoard({
                       stages={stages}
                       sprints={sprints}
                       assigneeName={ticket.assignee_id ? (assigneeNames[ticket.assignee_id] ?? null) : null}
+                      epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
                       dragging={draggingId === ticket.id}
                       draggable={canChangeStage}
                       canChangeStage={canChangeStage}

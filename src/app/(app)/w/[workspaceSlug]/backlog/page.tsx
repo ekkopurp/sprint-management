@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PlanningPanel } from "@/components/backlog/planning-panel";
@@ -8,7 +9,7 @@ import { cardClass } from "@/components/ui/styles";
 import { canEditTickets } from "@/lib/rbac";
 import {
   TICKET_LIST_LIMIT,
-  listOpenEpics,
+  listEpicOptions,
   listSprints,
   listTickets,
   listWorkspaceTags,
@@ -49,7 +50,7 @@ async function Backlog({
   const [members, sprints, epics, tags, { tickets, truncated }] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
-    listOpenEpics(workspace.id),
+    listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listTickets(workspace.id, filters),
   ]);
@@ -104,11 +105,15 @@ async function Backlog({
               id="planning-heading"
               className="cursor-pointer text-base font-medium text-[var(--ink)]"
             >
-              Sprints and epics
+              Quick sprint
             </summary>
             <p className="mb-4 mt-2 text-sm text-[var(--muted)]">
-              A quick way to create a sprint or an epic so you can assign tickets to
-              them. Sprints also have their own page under Board; the full epic screens come later.
+              A quick way to create a sprint so you can assign tickets to it. Sprints have their
+              own page under Board, and epics live under{" "}
+              <Link href={`/w/${workspace.slug}/epics`} className="underline">
+                Epics
+              </Link>
+              .
             </p>
             <PlanningPanel workspaceSlug={workspace.slug} />
           </details>

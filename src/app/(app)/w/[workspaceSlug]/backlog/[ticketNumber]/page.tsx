@@ -8,11 +8,12 @@ import { CommentForm } from "@/components/comments/comment-form";
 import { CommentList } from "@/components/comments/comment-list";
 import { cardClass } from "@/components/ui/styles";
 import { mentionHandleFor } from "@/lib/comments/mentions";
+import { epicOptionLabel } from "@/lib/epics/rules";
 import { formatTimestamp, memberLabel } from "@/lib/format";
 import { canAdmin, canComment, canEditTickets } from "@/lib/rbac";
 import {
   getTicketByNumber,
-  listOpenEpics,
+  listEpicOptions,
   listSprints,
   listTicketComments,
   listWorkspaceTags,
@@ -55,7 +56,7 @@ async function Ticket({
   const [members, sprints, epics, tags, comments] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
-    listOpenEpics(workspace.id),
+    listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listTicketComments(ticket.id),
   ]);
@@ -171,7 +172,18 @@ async function Ticket({
             </div>
             <div>
               <dt className="text-xs text-[var(--muted)]">Epic</dt>
-              <dd className="mt-1 text-[var(--ink)]">{epic ? epic.title : "No epic"}</dd>
+              <dd className="mt-1 text-[var(--ink)]">
+                {epic ? (
+                  <Link
+                    href={`/w/${workspace.slug}/epics/${epic.id}`}
+                    className="underline"
+                  >
+                    {epicOptionLabel(epic)}
+                  </Link>
+                ) : (
+                  "No epic"
+                )}
+              </dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-xs text-[var(--muted)]">Tags</dt>

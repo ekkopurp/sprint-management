@@ -12,7 +12,7 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Move a ticket to a sprint, or back to the backlog | Dropdown in the list, or the ticket page |
 | Ticket page: edit everything, archive / restore | `/w/<workspace>/backlog/<number>` |
 | Comments with @mentions | Bottom of the ticket page |
-| Tiny "Sprints and epics" panel to create a sprint or an epic | Backlog page |
+| Tiny "Sprints and epics" panel to create a sprint or an epic (from Phase 5 it is **Quick sprint**; epics are created on the **Epics** page) | Backlog page |
 | **Workspace** menu strip: Overview, Backlog, Settings | under the top bar |
 
 The sprint **board** arrives in Phase 4 and the full epics screen in Phase 5. The small panel on the Backlog page exists only so you can try sprint moves and epics today.
@@ -94,7 +94,7 @@ Open <http://localhost:3000> and sign in. Use a workspace where you are **Admin*
 
 **C. Sprints**
 
-1. In **Sprints and epics** create **Sprint 1** and **Sprint 2**, and an epic called "Checkout". (They start active.)
+1. In **Sprints and epics** create **Sprint 1** and **Sprint 2**, and an epic called "Checkout". (They start active.) From Phase 5 on: create the sprints in **Quick sprint** and the epic on the **Epics** page.
 2. In the list, use the sprint dropdown on #1 to move it into Sprint 1, then Sprint 2, then **Backlog (no sprint)**. Both sprints can hold tickets at once.
 3. Filter by Sprint **Backlog only**, **In a sprint**, or a specific sprint to confirm.
 

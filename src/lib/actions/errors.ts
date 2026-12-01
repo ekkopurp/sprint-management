@@ -12,6 +12,15 @@ export function friendlyError(message: string): string {
   if (message.includes("sprints_dates_order")) {
     return "The end date cannot be before the start date.";
   }
+  if (message.includes("epics_title_length")) {
+    return "The epic name must be between 1 and 80 characters.";
+  }
+  if (message.includes("epics_description_length")) {
+    return "The epic description is too long.";
+  }
+  if (message.includes("epics_color_format")) {
+    return "Choose a colour from the list.";
+  }
   if (message.includes("violates check constraint")) {
     return "That value is not allowed. Check the lengths and dates and try again.";
   }
