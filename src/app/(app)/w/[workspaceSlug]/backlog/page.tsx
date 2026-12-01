@@ -5,6 +5,8 @@ import { PlanningPanel } from "@/components/backlog/planning-panel";
 import { TicketFiltersForm } from "@/components/backlog/ticket-filters";
 import { TicketForm } from "@/components/backlog/ticket-form";
 import { TicketTable } from "@/components/backlog/ticket-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageLoading } from "@/components/ui/page-loading";
 import { cardClass } from "@/components/ui/styles";
 import { canEditTickets } from "@/lib/rbac";
 import {
@@ -29,7 +31,7 @@ export default function BacklogPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading backlog…</p>}>
+    <Suspense fallback={<PageLoading label="Loading backlog…" />}>
       <Backlog params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -157,13 +159,13 @@ async function Backlog({
             canEdit={canEdit}
           />
         ) : (
-          <p className="rounded-lg border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center text-sm text-[var(--muted)]">
+          <EmptyState>
             {filtered
               ? "No tickets match these filters."
               : canEdit
                 ? "No tickets yet. Create the first one above."
                 : "No tickets yet."}
-          </p>
+          </EmptyState>
         )}
       </section>
     </main>

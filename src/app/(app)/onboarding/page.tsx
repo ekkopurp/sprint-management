@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AcceptInviteForm } from "@/components/workspace/accept-invite-form";
 import { CreateWorkspaceForm } from "@/components/workspace/create-workspace-form";
 import { cardClass } from "@/components/ui/styles";
+import { PageLoading } from "@/components/ui/page-loading";
 import { ROLE_LABELS } from "@/lib/rbac";
 import {
   getCurrentUser,
@@ -12,7 +13,7 @@ import {
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading…</p>}>
+    <Suspense fallback={<PageLoading label="Loading…" />}>
       <OnboardingContent />
     </Suspense>
   );

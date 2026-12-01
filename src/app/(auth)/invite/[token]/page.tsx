@@ -5,6 +5,7 @@ import { AcceptInviteForm } from "@/components/workspace/accept-invite-form";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { ROLE_LABELS } from "@/lib/rbac";
 import { getCurrentUser, previewInvite } from "@/lib/workspaces/data";
+import { PageLoading } from "@/components/ui/page-loading";
 
 export default function InvitePage({
   params,
@@ -12,7 +13,7 @@ export default function InvitePage({
   params: Promise<{ token: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Checking invite…</p>}>
+    <Suspense fallback={<PageLoading label="Checking invite…" />}>
       <InviteContent params={params} />
     </Suspense>
   );

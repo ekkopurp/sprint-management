@@ -28,6 +28,8 @@ import {
   listWorkspaceStages,
 } from "@/lib/workspaces/data";
 import type { EpicTicket } from "@/types/app";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageLoading } from "@/components/ui/page-loading";
 
 export default function EpicPage({
   params,
@@ -37,7 +39,7 @@ export default function EpicPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading epic…</p>}>
+    <Suspense fallback={<PageLoading label="Loading epic…" />}>
       <Epic params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -252,10 +254,10 @@ async function Epic({
         ) : null}
 
         {tickets.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center text-sm text-[var(--muted)]">
+          <EmptyState>
             No tickets in this epic yet.
             {canChangeTickets ? " Add some below." : ""}
-          </p>
+          </EmptyState>
         ) : view === "list" ? (
           <div className="overflow-x-auto rounded-lg border border-[var(--border)] bg-white shadow-sm">
             <table className="w-full min-w-[48rem] text-left text-sm">

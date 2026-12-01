@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser, listMyWorkspaces } from "@/lib/workspaces/data";
+import { PageLoading } from "@/components/ui/page-loading";
 
 /**
  * Landing after sign-in: no active workspace → onboarding, otherwise the first one
@@ -8,7 +9,7 @@ import { getCurrentUser, listMyWorkspaces } from "@/lib/workspaces/data";
  */
 export default function HomePage() {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading…</p>}>
+    <Suspense fallback={<PageLoading label="Loading…" />}>
       <HomeRedirect />
     </Suspense>
   );

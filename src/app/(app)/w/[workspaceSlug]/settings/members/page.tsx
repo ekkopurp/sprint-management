@@ -4,6 +4,7 @@ import { cardClass } from "@/components/ui/styles";
 import { InviteForm } from "@/components/workspace/invite-form";
 import { MemberRowItem } from "@/components/workspace/member-row";
 import { PendingInviteRowItem } from "@/components/workspace/pending-invite-row";
+import { PageLoading } from "@/components/ui/page-loading";
 import { canManageMembers } from "@/lib/rbac";
 import {
   getCurrentUser,
@@ -18,7 +19,7 @@ export default function MembersPage({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading members…</p>}>
+    <Suspense fallback={<PageLoading label="Loading members…" />}>
       <Members params={params} />
     </Suspense>
   );

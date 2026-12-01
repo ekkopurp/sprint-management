@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
+import { PageLoading } from "@/components/ui/page-loading";
 import { getWorkspaceAccess } from "@/lib/workspaces/data";
 
 export default function WorkspaceLayout({
@@ -11,7 +12,7 @@ export default function WorkspaceLayout({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading workspace…</p>}>
+    <Suspense fallback={<PageLoading label="Loading workspace…" />}>
       <WorkspaceGate params={params}>{children}</WorkspaceGate>
     </Suspense>
   );

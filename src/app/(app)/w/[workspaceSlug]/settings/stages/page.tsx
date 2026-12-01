@@ -6,6 +6,7 @@ import { cardClass } from "@/components/ui/styles";
 import { ticketCountsByStage } from "@/lib/board/data";
 import { canAdmin } from "@/lib/rbac";
 import { getWorkspaceAccess, listWorkspaceStages } from "@/lib/workspaces/data";
+import { PageLoading } from "@/components/ui/page-loading";
 
 export default function StagesPage({
   params,
@@ -13,7 +14,7 @@ export default function StagesPage({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading stages…</p>}>
+    <Suspense fallback={<PageLoading label="Loading stages…" />}>
       <Stages params={params} />
     </Suspense>
   );

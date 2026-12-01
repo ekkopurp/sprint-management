@@ -33,6 +33,7 @@ import {
   listWorkspaceStages,
 } from "@/lib/workspaces/data";
 import type { BoardEpic } from "@/types/app";
+import { PageLoading } from "@/components/ui/page-loading";
 
 export default function SprintBoardPage({
   params,
@@ -42,7 +43,7 @@ export default function SprintBoardPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading board…</p>}>
+    <Suspense fallback={<PageLoading label="Loading board…" />}>
       <SprintBoardView params={params} searchParams={searchParams} />
     </Suspense>
   );
