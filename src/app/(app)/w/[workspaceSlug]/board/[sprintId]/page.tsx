@@ -7,9 +7,11 @@ import { SprintBoard } from "@/components/board/sprint-board";
 import { SprintForm } from "@/components/board/sprint-form";
 import { SprintStatusBadge } from "@/components/board/sprint-status-badge";
 import { SprintSwitcher } from "@/components/board/sprint-switcher";
+import { BoardEpicFilterForm } from "@/components/board/epic-filter";
 import { StartSprintButton } from "@/components/board/start-sprint-button";
 import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
 import { cardClass } from "@/components/ui/styles";
+import { filterByEpic, parseBoardEpicFilter } from "@/lib/board/epic-filter";
 import { percentDone, summarizeBoard, unfinishedTickets } from "@/lib/board/columns";
 import {
   BACKLOG_CANDIDATE_LIMIT,
@@ -22,31 +24,39 @@ import {
 import { memberLabel } from "@/lib/format";
 import { canEditTickets } from "@/lib/rbac";
 import { otherOpenSprints } from "@/lib/sprints/rules";
+import type { RawSearchParams } from "@/lib/tickets/filters";
+import { listEpicOptions } from "@/lib/tickets/data";
 import { isUuid } from "@/lib/tickets/options";
 import {
   getWorkspaceAccess,
   listWorkspaceMembers,
   listWorkspaceStages,
 } from "@/lib/workspaces/data";
+import type { BoardEpic } from "@/types/app";
 
 export default function SprintBoardPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceSlug: string; sprintId: string }>;
+  searchParams: Promise<RawSearchParams>;
 }) {
   return (
     <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading board…</p>}>
-      <SprintBoardView params={params} />
+      <SprintBoardView params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function SprintBoardView({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceSlug: string; sprintId: string }>;
+  searchParams: Promise<RawSearchParams>;
 }) {
   const { workspaceSlug, sprintId } = await params;
+  const epicFilter = parseBoardEpicFilter((await searchParams).epic);
   if (!isUuid(sprintId)) notFound();
 
   const workspace = await getWorkspaceAccess(workspaceSlug);
@@ -58,18 +68,30 @@ async function SprintBoardView({
   const canChangeStage = canEdit && sprint.status === "active";
   const canMoveSprint = canEdit && sprint.status !== "completed";
 
-  const [stages, sprints, { tickets, truncated }, members, candidates] = await Promise.all([
+  const [stages, sprints, { tickets, truncated }, members, candidates, epicOptions] = await Promise.all([
     listWorkspaceStages(workspace.id),
     listSprintRecords(workspace.id),
     listBoardTickets(workspace.id, sprint.id),
     listWorkspaceMembers(workspace.id),
     canMoveSprint ? listBacklogCandidates(workspace.id) : Promise.resolve([]),
+    listEpicOptions(workspace.id),
   ]);
 
   const totals = summarizeBoard(stages, tickets);
   const unfinished = unfinishedTickets(stages, tickets);
   const percent = percentDone(totals);
   const assigneeNames = Object.fromEntries(members.map((m) => [m.user_id, memberLabel(m)]));
+  const epicsById: Record<string, BoardEpic> = Object.fromEntries(
+    epicOptions.map((e) => [
+      e.id,
+      { id: e.id, title: e.title, color: e.color ?? null, archived: Boolean(e.archived) },
+    ]),
+  );
+  const shownTickets = filterByEpic(tickets, epicFilter);
+  const epicsInSprint = new Set(tickets.map((t) => t.epic_id).filter(Boolean));
+  const filterEpics = epicOptions.filter(
+    (e) => !e.archived || epicsInSprint.has(e.id) || e.id === epicFilter,
+  );
 
   return (
     <main className="flex flex-col gap-5">
@@ -176,12 +198,29 @@ async function SprintBoardView({
         </p>
       ) : null}
 
+      <BoardEpicFilterForm
+        basePath={`/w/${workspace.slug}/board/${sprint.id}`}
+        epics={filterEpics}
+        current={epicFilter}
+      />
+      {epicFilter !== "any" ? (
+        <p role="status" className="text-sm text-[var(--muted)]">
+          Showing {shownTickets.length} of {tickets.length}{" "}
+          {tickets.length === 1 ? "ticket" : "tickets"} in this sprint
+          {epicFilter === "none"
+            ? " that have no epic"
+            : ` in the epic “${epicsById[epicFilter]?.title ?? "unknown"}”`}
+          . The summary above still counts the whole sprint.
+        </p>
+      ) : null}
+
       <SprintBoard
         workspaceSlug={workspace.slug}
         stages={stages}
-        tickets={tickets}
+        tickets={shownTickets}
         sprints={sprints}
         assigneeNames={assigneeNames}
+        epics={epicsById}
         canChangeStage={canChangeStage}
         canMoveSprint={canMoveSprint}
       />

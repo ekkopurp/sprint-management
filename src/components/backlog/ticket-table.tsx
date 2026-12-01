@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
+import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
 import type {
   BacklogTicket,
@@ -75,9 +76,12 @@ export function TicketTable({
                   {epic || ticketTags.length ? (
                     <div className="mt-1 flex flex-wrap items-center gap-1">
                       {epic ? (
-                        <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs text-violet-900">
-                          Epic: {epic.title}
-                        </span>
+                        <Link
+                          href={`/w/${workspaceSlug}/epics/${epic.id}`}
+                          className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-xs text-violet-900 hover:underline"
+                        >
+                          Epic: {epicOptionLabel(epic)}
+                        </Link>
                       ) : null}
                       {ticketTags.map((tag) => (
                         <TagChip key={tag.id} name={tag.name} />

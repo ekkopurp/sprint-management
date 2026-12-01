@@ -10,6 +10,7 @@ import {
   TICKET_TYPE_LABELS,
   sizeLabel,
 } from "@/lib/tickets/options";
+import { epicOptionLabel } from "@/lib/epics/rules";
 import type { EpicOption, MemberRow, SprintOption, TagOption } from "@/types/app";
 
 const labelClass = "text-xs font-medium text-[var(--muted)]";
@@ -141,7 +142,7 @@ export function TicketFiltersForm({
             <option value="none">No epic</option>
             {epics.map((epic) => (
               <option key={epic.id} value={epic.id}>
-                {epic.title}
+                {epicOptionLabel(epic)}
               </option>
             ))}
           </select>

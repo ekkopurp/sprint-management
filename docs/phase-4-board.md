@@ -137,6 +137,6 @@ Checked automatically:
 
 - A sprint board shows up to **500** tickets (a note appears if there are more). The sprint index totals read up to 1,000 tickets in total.
 - Drag and drop uses the browser's built-in feature, so it needs a mouse or trackpad. On touch screens and for keyboard users use the **Move…** menu on a card.
-- No WIP limits, swimlanes, burndown charts or sprint reports yet. Epics get their own screen in Phase 5.
+- No WIP limits, swimlanes, burndown charts or sprint reports yet. Epics have their own screen from Phase 5 (see phase-5-epics.md).
 - Stage names cannot be changed to a duplicate; stages cannot be deleted while they hold tickets (including tickets in completed sprints or the backlog).
 - Sprints cannot be deleted or reopened.

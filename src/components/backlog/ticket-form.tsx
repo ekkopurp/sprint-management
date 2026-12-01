@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useRef } from "react";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, primaryButtonClass } from "@/components/ui/styles";
 import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
+import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
 import {
   TICKET_PRIORITIES,
@@ -49,6 +50,8 @@ export function TicketForm({
     if (mode === "create" && state?.success) formRef.current?.reset();
   }, [mode, state]);
 
+  // Archived epics cannot be picked, except the one this ticket already has (kept as is).
+  const epicChoices = epics.filter((e) => !e.archived || e.id === ticket?.epic_id);
   const sprintChoices = sprints.filter(
     (s) => s.status !== "completed" || s.id === ticket?.sprint_id,
   );
@@ -198,9 +201,9 @@ export function TicketForm({
             className={inputClass}
           >
             <option value="">No epic</option>
-            {epics.map((epic) => (
+            {epicChoices.map((epic) => (
               <option key={epic.id} value={epic.id}>
-                {epic.title}
+                {epicOptionLabel(epic)}
               </option>
             ))}
           </select>

@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, secondaryButtonClass } from "@/components/ui/styles";
-import { createEpicAction, createSprintAction } from "@/lib/actions/ticket-actions";
+import { createSprintAction } from "@/lib/actions/ticket-actions";
 
 function useResettingAction(
   action: (payload: FormData) => void,
@@ -23,18 +23,13 @@ function useResettingAction(
   };
 }
 
-/**
- * Stand-in for the sprint board (Phase 4) and epic screens (Phase 5): just enough to
- * create a sprint or an epic so tickets can be assigned to them from the backlog.
- */
+/** Quick way to create a sprint without leaving the backlog (the Board has the full form). */
 export function PlanningPanel({ workspaceSlug }: { workspaceSlug: string }) {
   const [sprintState, sprintAction, sprintPending] = useActionState(createSprintAction, null);
-  const [epicState, epicAction, epicPending] = useActionState(createEpicAction, null);
   const sprintForm = useResettingAction(sprintAction, sprintState?.success);
-  const epicForm = useResettingAction(epicAction, epicState?.success);
 
   return (
-    <div className="grid gap-6 sm:grid-cols-2">
+    <div>
       <form {...sprintForm} className="flex flex-col gap-2">
         <input type="hidden" name="workspace_slug" value={workspaceSlug} />
         <label htmlFor="new-sprint-name" className="text-sm font-medium text-[var(--ink)]">
@@ -63,27 +58,6 @@ export function PlanningPanel({ workspaceSlug }: { workspaceSlug: string }) {
         <div>
           <button type="submit" disabled={sprintPending} className={secondaryButtonClass}>
             {sprintPending ? "Creating…" : "Create sprint"}
-          </button>
-        </div>
-      </form>
-
-      <form {...epicForm} className="flex flex-col gap-2">
-        <input type="hidden" name="workspace_slug" value={workspaceSlug} />
-        <label htmlFor="new-epic-title" className="text-sm font-medium text-[var(--ink)]">
-          New epic
-        </label>
-        <input
-          id="new-epic-title"
-          name="title"
-          required
-          maxLength={80}
-          placeholder="Checkout redesign"
-          className={inputClass}
-        />
-        <FormMessage state={epicState} />
-        <div>
-          <button type="submit" disabled={epicPending} className={secondaryButtonClass}>
-            {epicPending ? "Creating…" : "Create epic"}
           </button>
         </div>
       </form>

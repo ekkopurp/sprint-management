@@ -36,15 +36,27 @@ export async function listSprints(
   return (data ?? []) as SprintOption[];
 }
 
-export async function listOpenEpics(workspaceId: string): Promise<EpicOption[]> {
+/** Every epic, open ones first (A to Z), then archived ones. Pickers hide the archived ones. */
+export async function listEpicOptions(workspaceId: string): Promise<EpicOption[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("epics")
-    .select("id, title")
+    .select("id, title, color, archived_at")
     .eq("workspace_id", workspaceId)
-    .is("archived_at", null)
     .order("title");
-  return (data ?? []) as EpicOption[];
+  const rows = (data ?? []) as {
+    id: string;
+    title: string;
+    color: string | null;
+    archived_at: string | null;
+  }[];
+  const options = rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    color: row.color,
+    archived: row.archived_at !== null,
+  }));
+  return [...options.filter((e) => !e.archived), ...options.filter((e) => e.archived)];
 }
 
 export async function listWorkspaceTags(workspaceId: string): Promise<TagOption[]> {

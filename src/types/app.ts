@@ -110,7 +110,38 @@ export type SprintOption = {
   status: SprintStatus;
 };
 
-export type EpicOption = { id: string; title: string };
+export type EpicOption = { id: string; title: string; archived?: boolean; color?: string | null };
+
+/** What a board card needs to show its epic. */
+export type BoardEpic = { id: string; title: string; color: string | null; archived: boolean };
+
+export type EpicRecord = {
+  id: string;
+  title: string;
+  description: string | null;
+  owner_id: string | null;
+  target_date: string | null;
+  color: string | null;
+  archived_at: string | null;
+  created_at: string;
+};
+
+/** Ticket / point totals for an epic: same shape as a sprint's, "done" = in a finished stage. */
+export type EpicTotals = SprintTotals;
+
+/** A ticket as listed on an epic page. */
+export type EpicTicket = {
+  id: string;
+  number: number;
+  title: string;
+  ticket_type: TicketType;
+  priority: TicketPriority;
+  size: TicketSize | null;
+  points: number | null;
+  stage_id: string;
+  sprint_id: string | null;
+  assignee_id: string | null;
+};
 
 export type TagOption = { id: string; name: string };
 

@@ -67,3 +67,19 @@ export async function requireStageAdmin(slug: string) {
   }
   return guard;
 }
+
+/** Admin or edit member of a live workspace: used for creating, editing and archiving epics. */
+export async function requireEpicEditor(slug: string) {
+  const { supabase, user } = await requireUser();
+  const access = await getWorkspaceAccess(slug);
+  if (!access) return { error: "Workspace not found." as const };
+  if (!canEditTickets(access.role)) {
+    return { error: "You have view-only access, so you cannot change epics." as const };
+  }
+  if (access.archived_at) {
+    return {
+      error: "This workspace is archived, so epics are read-only. Ask an admin to restore it.",
+    };
+  }
+  return { supabase, user, workspace: access };
+}

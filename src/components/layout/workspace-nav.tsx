@@ -19,6 +19,11 @@ export function WorkspaceNav({ slug }: { slug: string }) {
       match: (p: string) => p.startsWith(`${base}/backlog`),
     },
     {
+      href: `${base}/epics`,
+      label: "Epics",
+      match: (p: string) => p.startsWith(`${base}/epics`),
+    },
+    {
       href: `${base}/settings`,
       label: "Settings",
       match: (p: string) => p.startsWith(`${base}/settings`),

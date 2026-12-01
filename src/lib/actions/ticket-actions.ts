@@ -227,8 +227,8 @@ export async function restoreTicketAction(
 }
 
 /**
- * Minimal sprint / epic creation so the backlog can be exercised end to end.
- * The full sprint board (Phase 4) and epic screens (Phase 5) replace these.
+ * Quick sprint creation from the backlog page. The Board has the full sprint form; epics are
+ * created on the Epics page.
  */
 export async function createSprintAction(
   _prev: ActionState,
@@ -248,23 +248,4 @@ export async function createSprintAction(
 
   refresh(guard.workspace.slug);
   return { success: `Created ${status} sprint "${name.name}".` };
-}
-
-export async function createEpicAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const guard = await requireTicketEditor(str(formData, "workspace_slug"));
-  if ("error" in guard) return { error: guard.error };
-
-  const title = parseShortName(str(formData, "title"), "epic");
-  if (!title.ok) return { error: title.error };
-
-  const { error } = await guard.supabase
-    .from("epics")
-    .insert({ workspace_id: guard.workspace.id, title: title.name });
-  if (error) return { error: friendlyError(error.message) };
-
-  refresh(guard.workspace.slug);
-  return { success: `Created epic "${title.name}".` };
 }
