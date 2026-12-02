@@ -48,7 +48,7 @@ export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
         <li
           key={member.user_id}
           title={memberLabel(member)}
-          className="flex h-6 min-w-6 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink)]"
+          className="flex h-7 min-w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink)] shadow-sm"
         >
           {initials(member)}
         </li>
