@@ -1,14 +1,67 @@
 "use client";
 
 import Link from "next/link";
-import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
+import { SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { memberLabel } from "@/lib/format";
-import type { BacklogTicket, MemberRow } from "@/types/app";
+import { TICKET_PRIORITY_LABELS } from "@/lib/tickets/options";
+import type { BacklogTicket, MemberRow, TagOption } from "@/types/app";
+import type { TicketPriority } from "@/types/database";
+
+const PRIORITY_BAR: Record<TicketPriority, string> = {
+  high: "bg-red-500",
+  medium: "bg-amber-400",
+  low: "bg-teal-500",
+};
+
+function initials(member: Pick<MemberRow, "display_name" | "email">): string {
+  const label = memberLabel(member).trim();
+  const parts = label.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  if (label.includes("@")) {
+    return label.slice(0, 2).toUpperCase();
+  }
+  return label.slice(0, 2).toUpperCase() || "?";
+}
+
+/** Left-edge priority color; gray when priority is missing. */
+export function PriorityBar({ priority }: { priority: TicketPriority | null | undefined }) {
+  const color = priority ? PRIORITY_BAR[priority] : "bg-slate-300";
+  const label = priority ? TICKET_PRIORITY_LABELS[priority] : "No priority";
+  return (
+    <span
+      aria-label={`Priority: ${label}`}
+      title={label}
+      className={`absolute inset-y-0 left-0 w-1 rounded-l-md ${color}`}
+    />
+  );
+}
+
+export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
+  if (!assignees.length) {
+    return <span className="text-xs text-[var(--muted)]">Unassigned</span>;
+  }
+  return (
+    <ul className="flex flex-wrap items-center gap-1" aria-label="Assignees">
+      {assignees.map((member) => (
+        <li
+          key={member.user_id}
+          title={memberLabel(member)}
+          className="flex h-6 min-w-6 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface-2)] px-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink)]"
+        >
+          {initials(member)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function BacklogTicketPreview({
   workspaceSlug,
   ticket,
   members,
+  tags,
   dragging,
   draggable,
   onDragStart,
@@ -17,14 +70,19 @@ export function BacklogTicketPreview({
   workspaceSlug: string;
   ticket: BacklogTicket;
   members: MemberRow[];
+  tags: TagOption[];
   dragging: boolean;
   draggable: boolean;
   onDragStart: (ticketId: string, event: React.DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
 }) {
-  const assignee = ticket.assignee_id
-    ? members.find((m) => m.user_id === ticket.assignee_id)
-    : null;
+  // v1 tickets have a single assignee_id; render every matched assignee as a chip
+  // so the card is ready when multi-assign lands.
+  const assignees = members.filter((m) => m.user_id === ticket.assignee_id);
+  const tagById = new Map(tags.map((t) => [t.id, t]));
+  const ticketTags = ticket.tag_ids
+    .map((id) => tagById.get(id))
+    .filter((t): t is TagOption => Boolean(t));
 
   return (
     <li
@@ -33,28 +91,38 @@ export function BacklogTicketPreview({
       draggable={draggable}
       onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
-      className={`rounded-md border border-[var(--border)] bg-white px-3 py-2.5 shadow-sm ${
+      className={`relative overflow-hidden rounded-md border border-[var(--border)] bg-white py-2.5 pl-3.5 pr-3 shadow-sm ${
         draggable ? "cursor-grab active:cursor-grabbing" : ""
       } ${dragging ? "opacity-40" : ""}`}
     >
-      <p className="text-sm font-medium leading-snug text-[var(--ink)]">
-        <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
-        <Link
-          href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
-          draggable={false}
-          className="hover:underline"
-        >
-          {ticket.title}
-        </Link>
-      </p>
+      <PriorityBar priority={ticket.priority} />
+
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 flex-1 text-sm font-medium leading-snug text-[var(--ink)]">
+          <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
+          <Link
+            href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
+            draggable={false}
+            className="hover:underline"
+          >
+            {ticket.title}
+          </Link>
+        </p>
+        <div className="shrink-0">
+          <TypeBadge type={ticket.ticket_type} />
+        </div>
+      </div>
+
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <TypeBadge type={ticket.ticket_type} />
-        <PriorityBadge priority={ticket.priority} />
+        {ticketTags.map((tag) => (
+          <TagChip key={tag.id} name={tag.name} />
+        ))}
         <SizeBadge size={ticket.size} />
       </div>
-      <p className="mt-1.5 truncate text-xs text-[var(--muted)]">
-        {assignee ? memberLabel(assignee) : "Unassigned"}
-      </p>
+
+      <div className="mt-2 flex items-center justify-end">
+        <AssigneeChips assignees={assignees} />
+      </div>
     </li>
   );
 }

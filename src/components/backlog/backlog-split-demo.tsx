@@ -11,7 +11,8 @@ import {
   sprintDurationLabel,
   type BacklogMove,
 } from "@/lib/backlog/columns";
-import type { BacklogTicket, MemberRow, SprintRecord } from "@/types/app";
+import type { BacklogTicket, MemberRow, SprintRecord, TagOption } from "@/types/app";
+import type { TicketPriority, TicketType } from "@/types/database";
 
 const DEMO_MEMBERS: MemberRow[] = [
   {
@@ -30,6 +31,21 @@ const DEMO_MEMBERS: MemberRow[] = [
     email: "me@example.com",
     display_name: "ME",
   },
+  {
+    id: "m3",
+    user_id: "u-lu",
+    role: "edit",
+    created_at: "2026-11-01T00:00:00Z",
+    email: "lu@example.com",
+    display_name: "LU",
+  },
+];
+
+const DEMO_TAGS: TagOption[] = [
+  { id: "tag-frontend", name: "frontend" },
+  { id: "tag-wgi", name: "Workplace Giving" },
+  { id: "tag-ops", name: "ops" },
+  { id: "tag-freeze", name: "code-freeze" },
 ];
 
 const DEMO_SPRINTS: SprintRecord[] = [
@@ -62,42 +78,99 @@ const DEMO_SPRINTS: SprintRecord[] = [
   },
 ];
 
-function seedTicket(
-  id: string,
-  number: number,
-  title: string,
-  sprint_id: string | null,
-  assignee_id: string | null = null,
-): BacklogTicket {
+function seedTicket(opts: {
+  id: string;
+  number: number;
+  title: string;
+  sprint_id: string | null;
+  assignee_id?: string | null;
+  ticket_type?: TicketType;
+  priority?: TicketPriority;
+  tag_ids?: string[];
+}): BacklogTicket {
   return {
-    id,
-    number,
-    title,
+    id: opts.id,
+    number: opts.number,
+    title: opts.title,
     description: null,
-    ticket_type: number % 2 === 0 ? "bug" : "story",
-    priority: number % 3 === 0 ? "high" : "medium",
+    ticket_type: opts.ticket_type ?? "story",
+    priority: opts.priority ?? "medium",
     size: "m",
     points: 21,
     stage_id: "st-todo",
-    sprint_id,
+    sprint_id: opts.sprint_id,
     epic_id: null,
-    assignee_id,
+    assignee_id: opts.assignee_id ?? null,
     reporter_id: "u-erin",
-    position: number * 1024,
+    position: opts.number * 1024,
     archived_at: null,
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
-    tag_ids: [],
+    tag_ids: opts.tag_ids ?? [],
   };
 }
 
 const SEED_TICKETS: BacklogTicket[] = [
-  seedTicket("t1", 12985, "Persist selected rows when adding new filters to table", null, "u-me"),
-  seedTicket("t2", 12980, "Fix empty state on workspace switcher", null, "u-erin"),
-  seedTicket("t3", 12970, "Document invite expiry cron for ops", null, null),
-  seedTicket("t4", 12801, "Code freeze checklist for Giving Tuesday", "sp-freeze", "u-erin"),
-  seedTicket("t5", 12790, "Lock deploy pipeline during freeze window", "sp-freeze", "u-me"),
-  seedTicket("t6", 12600, "Board WIP indicator polish", "sp-next", "u-erin"),
+  seedTicket({
+    id: "t1",
+    number: 12985,
+    title: "Persist selected rows when adding new filters to table",
+    sprint_id: null,
+    assignee_id: "u-me",
+    ticket_type: "story",
+    priority: "high",
+    tag_ids: ["tag-frontend", "tag-wgi"],
+  }),
+  seedTicket({
+    id: "t2",
+    number: 12980,
+    title: "Fix empty state on workspace switcher",
+    sprint_id: null,
+    assignee_id: "u-erin",
+    ticket_type: "bug",
+    priority: "medium",
+    tag_ids: ["tag-frontend"],
+  }),
+  seedTicket({
+    id: "t3",
+    number: 12970,
+    title: "Document invite expiry cron for ops",
+    sprint_id: null,
+    assignee_id: null,
+    ticket_type: "task",
+    priority: "low",
+    tag_ids: ["tag-ops"],
+  }),
+  seedTicket({
+    id: "t4",
+    number: 12801,
+    title: "Code freeze checklist for Giving Tuesday",
+    sprint_id: "sp-freeze",
+    assignee_id: "u-erin",
+    ticket_type: "task",
+    priority: "high",
+    tag_ids: ["tag-freeze", "tag-ops"],
+  }),
+  seedTicket({
+    id: "t5",
+    number: 12790,
+    title: "Lock deploy pipeline during freeze window",
+    sprint_id: "sp-freeze",
+    assignee_id: "u-lu",
+    ticket_type: "bug",
+    priority: "medium",
+    tag_ids: ["tag-freeze"],
+  }),
+  seedTicket({
+    id: "t6",
+    number: 12600,
+    title: "Board WIP indicator polish",
+    sprint_id: "sp-next",
+    assignee_id: "u-erin",
+    ticket_type: "story",
+    priority: "low",
+    tag_ids: ["tag-frontend"],
+  }),
 ];
 
 /**
@@ -122,6 +195,7 @@ export function BacklogSplitDemo() {
         tickets={tickets}
         plannedSprints={sprints}
         members={DEMO_MEMBERS}
+        tags={DEMO_TAGS}
         canEdit={canEdit}
         onLocalMove={(move) => setTickets((prev) => applyBacklogMove(prev, move))}
         onStart={(sprintId) => setSprints((prev) => prev.filter((s) => s.id !== sprintId))}
@@ -134,6 +208,7 @@ function DemoSplitBoard({
   tickets,
   plannedSprints,
   members,
+  tags,
   canEdit,
   onLocalMove,
   onStart,
@@ -141,6 +216,7 @@ function DemoSplitBoard({
   tickets: BacklogTicket[];
   plannedSprints: SprintRecord[];
   members: MemberRow[];
+  tags: TagOption[];
   canEdit: boolean;
   onLocalMove: (move: BacklogMove) => void;
   onStart: (sprintId: string) => void;
@@ -237,6 +313,7 @@ function DemoSplitBoard({
                 workspaceSlug="demo"
                 ticket={ticketRow}
                 members={members}
+                tags={tags}
                 dragging={draggingId === ticketRow.id}
                 draggable={canEdit}
                 onDragStart={(id, event) => {
@@ -333,6 +410,7 @@ function DemoSplitBoard({
                           workspaceSlug="demo"
                           ticket={ticketRow}
                           members={members}
+                          tags={tags}
                           dragging={draggingId === ticketRow.id}
                           draggable={canEdit}
                           onDragStart={(id, event) => {

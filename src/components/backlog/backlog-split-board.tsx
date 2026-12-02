@@ -12,7 +12,7 @@ import {
   type BacklogMove,
 } from "@/lib/backlog/columns";
 import { moveBacklogTicketAction } from "@/lib/actions/sprint-actions";
-import type { BacklogTicket, MemberRow, SprintRecord } from "@/types/app";
+import type { BacklogTicket, MemberRow, SprintRecord, TagOption } from "@/types/app";
 
 type DropTarget = { sprintId: string | null; beforeId: string | null };
 
@@ -21,12 +21,14 @@ export function BacklogSplitBoard({
   tickets,
   plannedSprints,
   members,
+  tags,
   canEdit,
 }: {
   workspaceSlug: string;
   tickets: BacklogTicket[];
   plannedSprints: SprintRecord[];
   members: MemberRow[];
+  tags: TagOption[];
   canEdit: boolean;
 }) {
   const [optimisticTickets, applyMove] = useOptimistic(
@@ -173,6 +175,7 @@ export function BacklogSplitBoard({
                   workspaceSlug={workspaceSlug}
                   ticket={ticket}
                   members={members}
+                  tags={tags}
                   dragging={draggingId === ticket.id}
                   draggable={canEdit}
                   onDragStart={(id, event) => {
@@ -291,6 +294,7 @@ export function BacklogSplitBoard({
                               workspaceSlug={workspaceSlug}
                               ticket={ticket}
                               members={members}
+                              tags={tags}
                               dragging={draggingId === ticket.id}
                               draggable={canEdit}
                               onDragStart={(id, event) => {

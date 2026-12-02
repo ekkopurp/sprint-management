@@ -70,7 +70,7 @@ async function Backlog({
     const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
     return (
       <main className="flex flex-col gap-6">
-        <BacklogHeader />
+        <BacklogHeader workspaceName={workspace.name} />
         <FiltersCard
           basePath={basePath}
           filters={filters}
@@ -117,7 +117,7 @@ async function Backlog({
 
   return (
     <main className="flex flex-col gap-6">
-      <BacklogHeader />
+      <BacklogHeader workspaceName={workspace.name} />
 
       {canEdit ? (
         <section className={cardClass} aria-labelledby="new-ticket-heading">
@@ -198,6 +198,7 @@ async function Backlog({
           tickets={tickets}
           plannedSprints={plannedSprints}
           members={members}
+          tags={tags}
           canEdit={canEdit}
         />
       )}
@@ -205,10 +206,12 @@ async function Backlog({
   );
 }
 
-function BacklogHeader() {
+function BacklogHeader({ workspaceName }: { workspaceName: string }) {
   return (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">Backlog</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
+        Backlog - {workspaceName}
+      </h1>
       <p className="mt-1 text-sm text-[var(--muted)]">
         Left: tickets not in a sprint. Right: upcoming (planned) sprints — newest created on top.
         Start a sprint to move it to the Board.
