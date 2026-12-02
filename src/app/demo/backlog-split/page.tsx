@@ -1,4 +1,9 @@
+import type { Metadata } from "next";
 import { BacklogSplitDemo } from "@/components/backlog/backlog-split-demo";
+
+export const metadata: Metadata = {
+  title: "Backlog - Double the Donation",
+};
 
 /**
  * Public fixture preview of the Backlog split-screen (no auth / no Supabase).

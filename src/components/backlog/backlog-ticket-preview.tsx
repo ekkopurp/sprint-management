@@ -43,7 +43,7 @@ export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
     return <span className="text-xs text-[var(--muted)]">Unassigned</span>;
   }
   return (
-    <ul className="flex flex-wrap items-center gap-1" aria-label="Assignees">
+    <ul className="flex flex-wrap items-center justify-end gap-1" aria-label="Assignees">
       {assignees.map((member) => (
         <li
           key={member.user_id}
@@ -57,10 +57,19 @@ export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
   );
 }
 
+/** Resolve every assignee chip for a ticket (v1: one `assignee_id`, shown as a list). */
+export function assigneesForTicket(
+  ticket: Pick<BacklogTicket, "assignee_id">,
+  members: readonly MemberRow[],
+): MemberRow[] {
+  if (!ticket.assignee_id) return [];
+  return members.filter((m) => m.user_id === ticket.assignee_id);
+}
+
 export function BacklogTicketPreview({
   workspaceSlug,
   ticket,
-  members,
+  assignees,
   tags,
   dragging,
   draggable,
@@ -69,16 +78,14 @@ export function BacklogTicketPreview({
 }: {
   workspaceSlug: string;
   ticket: BacklogTicket;
-  members: MemberRow[];
+  /** Every assignee to show (pass all; do not truncate). */
+  assignees: MemberRow[];
   tags: TagOption[];
   dragging: boolean;
   draggable: boolean;
   onDragStart: (ticketId: string, event: React.DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
 }) {
-  // v1 tickets have a single assignee_id; render every matched assignee as a chip
-  // so the card is ready when multi-assign lands.
-  const assignees = members.filter((m) => m.user_id === ticket.assignee_id);
   const tagById = new Map(tags.map((t) => [t.id, t]));
   const ticketTags = ticket.tag_ids
     .map((id) => tagById.get(id))

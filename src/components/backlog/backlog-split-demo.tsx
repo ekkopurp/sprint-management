@@ -116,6 +116,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12985,
     title: "Persist selected rows when adding new filters to table",
     sprint_id: null,
+    // Primary assignee; demo also shows a second chip (see DEMO_EXTRA_ASSIGNEES).
     assignee_id: "u-me",
     ticket_type: "story",
     priority: "high",
@@ -172,6 +173,11 @@ const SEED_TICKETS: BacklogTicket[] = [
     tag_ids: ["tag-frontend"],
   }),
 ];
+
+/** Fixture-only: extra assignee chips so the preview can show more than one person. */
+const DEMO_EXTRA_ASSIGNEES: Record<string, string[]> = {
+  t1: ["u-erin"],
+};
 
 /**
  * Local fixture of the split Backlog (no Supabase). For Try Live / recordings when
@@ -312,7 +318,7 @@ function DemoSplitBoard({
               <BacklogTicketPreview
                 workspaceSlug="demo"
                 ticket={ticketRow}
-                members={members}
+                assignees={demoAssignees(ticketRow, members)}
                 tags={tags}
                 dragging={draggingId === ticketRow.id}
                 draggable={canEdit}
@@ -409,7 +415,7 @@ function DemoSplitBoard({
                         <BacklogTicketPreview
                           workspaceSlug="demo"
                           ticket={ticketRow}
-                          members={members}
+                          assignees={demoAssignees(ticketRow, members)}
                           tags={tags}
                           dragging={draggingId === ticketRow.id}
                           draggable={canEdit}
@@ -441,4 +447,20 @@ function DemoSplitBoard({
 
 function DropLine() {
   return <li aria-hidden className="h-1 rounded bg-[var(--accent)]" />;
+}
+
+function demoAssignees(ticket: BacklogTicket, members: MemberRow[]): MemberRow[] {
+  const ids = [
+    ...(ticket.assignee_id ? [ticket.assignee_id] : []),
+    ...(DEMO_EXTRA_ASSIGNEES[ticket.id] ?? []),
+  ];
+  const seen = new Set<string>();
+  const out: MemberRow[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const member = members.find((m) => m.user_id === id);
+    if (member) out.push(member);
+  }
+  return out;
 }

@@ -1,7 +1,10 @@
 "use client";
 
 import { Fragment, startTransition, useOptimistic, useState } from "react";
-import { BacklogTicketPreview } from "@/components/backlog/backlog-ticket-preview";
+import {
+  assigneesForTicket,
+  BacklogTicketPreview,
+} from "@/components/backlog/backlog-ticket-preview";
 import { StartSprintButton } from "@/components/board/start-sprint-button";
 import {
   applyBacklogMove,
@@ -174,7 +177,7 @@ export function BacklogSplitBoard({
                 <BacklogTicketPreview
                   workspaceSlug={workspaceSlug}
                   ticket={ticket}
-                  members={members}
+                  assignees={assigneesForTicket(ticket, members)}
                   tags={tags}
                   dragging={draggingId === ticket.id}
                   draggable={canEdit}
@@ -293,7 +296,7 @@ export function BacklogSplitBoard({
                             <BacklogTicketPreview
                               workspaceSlug={workspaceSlug}
                               ticket={ticket}
-                              members={members}
+                              assignees={assigneesForTicket(ticket, members)}
                               tags={tags}
                               dragging={draggingId === ticket.id}
                               draggable={canEdit}

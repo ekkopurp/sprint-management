@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BacklogSplitBoard } from "@/components/backlog/backlog-split-board";
@@ -25,6 +26,18 @@ import {
   type RawSearchParams,
 } from "@/lib/tickets/filters";
 import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ workspaceSlug: string }>;
+}): Promise<Metadata> {
+  const { workspaceSlug } = await params;
+  const workspace = await getWorkspaceAccess(workspaceSlug);
+  return {
+    title: workspace ? `Backlog - ${workspace.name}` : "Backlog",
+  };
+}
 
 export default function BacklogPage({
   params,
