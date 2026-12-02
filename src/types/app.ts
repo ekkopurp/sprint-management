@@ -65,6 +65,8 @@ export type MemberRow = {
   created_at: string;
   email: string;
   display_name: string | null;
+  /** Public profile photo URL when set; assignee chips fall back to initials. */
+  avatar_url: string | null;
 };
 
 export type PendingInviteRow = {
@@ -140,7 +142,7 @@ export type EpicTicket = {
   points: number | null;
   stage_id: string;
   sprint_id: string | null;
-  assignee_id: string | null;
+  assignee_ids: string[];
 };
 
 export type TagOption = { id: string; name: string };
@@ -157,8 +159,11 @@ export type BacklogTicket = {
   stage_id: string;
   sprint_id: string | null;
   epic_id: string | null;
-  assignee_id: string | null;
+  /** Every assigned member (optional — empty means unassigned). */
+  assignee_ids: string[];
   reporter_id: string | null;
+  /** Board / backlog list order within a sprint (or the general backlog). */
+  position: number;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -208,7 +213,7 @@ export type BoardTicket = {
   points: number | null;
   stage_id: string;
   sprint_id: string | null;
-  assignee_id: string | null;
+  assignee_ids: string[];
   epic_id: string | null;
 };
 

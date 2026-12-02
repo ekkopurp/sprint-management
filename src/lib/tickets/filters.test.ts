@@ -4,7 +4,7 @@ import { hasActiveFilters, parseTicketFilters, sanitizeSearch } from "@/lib/tick
 const UUID = "123e4567-e89b-42d3-a456-426614174000";
 
 describe("parseTicketFilters", () => {
-  it("defaults to everything, newest first, hiding archived", () => {
+  it("defaults to everything, manual order, hiding archived", () => {
     const filters = parseTicketFilters({});
     expect(filters).toMatchObject({
       q: "",
@@ -16,7 +16,7 @@ describe("parseTicketFilters", () => {
       epic: "any",
       sprint: "any",
       archived: false,
-      sort: "newest",
+      sort: "manual",
     });
     expect(hasActiveFilters(filters)).toBe(false);
   });
@@ -62,7 +62,7 @@ describe("parseTicketFilters", () => {
     expect(filters.priority).toBeNull();
     expect(filters.assignee).toBe("any");
     expect(filters.sprint).toBe("any");
-    expect(filters.sort).toBe("newest");
+    expect(filters.sort).toBe("manual");
     expect(filters.q).toBe("first");
   });
 });

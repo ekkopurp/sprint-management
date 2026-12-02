@@ -7,7 +7,7 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Feature | Where |
 |---------|-------|
 | Backlog list of all open tickets (in a sprint or not), with a points total | `/w/<workspace>/backlog` |
-| Create a ticket: title, description, type, priority, size, assignee, sprint, epic, tags | Backlog page, **New ticket** |
+| Create a ticket: title, description, type, priority, size, assignees (optional, many), sprint, epic, tags | Backlog page, **New ticket** |
 | Filter and sort (type, priority, size, assignee, tag, epic, sprint, text search, archived) | Backlog page, **Filter and sort** (lives in the URL, so you can bookmark it) |
 | Move a ticket to a sprint, or back to the backlog | Dropdown in the list, or the ticket page |
 | Ticket page: edit everything, archive / restore | `/w/<workspace>/backlog/<number>` |
@@ -39,7 +39,7 @@ The sprint **board** arrives in Phase 4 and the full epics screen in Phase 5. Th
 
 Rules enforced **in the database** (not just the screens):
 
-- A ticket's stage, sprint, epic, assignee and tags must belong to the **same workspace**; the assignee must be a member.
+- A ticket's stage, sprint, epic, assignees and tags must belong to the **same workspace**; each assignee must be a member. Assignees are stored in `ticket_assignees` (many per ticket; empty is allowed in sprints).
 - You cannot put a ticket into a completed or archived sprint, or an archived epic.
 - The reporter is always the person who created the ticket; ticket number and workspace cannot be changed.
 - Length limits: title 200, description 20,000, comment 5,000, tag 30 characters.

@@ -1,25 +1,32 @@
 import { createClient } from "@/lib/supabase/server";
+import { listSprintRecords } from "@/lib/board/data";
 import type { TicketFilters } from "@/lib/tickets/filters";
 import type {
   BacklogTicket,
   CommentRow,
   EpicOption,
   SprintOption,
+  SprintRecord,
   TagOption,
 } from "@/types/app";
 
 export const TICKET_LIST_LIMIT = 300;
 
 const TICKET_COLUMNS =
-  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, assignee_id, reporter_id, archived_at, created_at, updated_at, ticket_tags(tag_id)";
+  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, reporter_id, position, archived_at, created_at, updated_at, ticket_tags(tag_id), ticket_assignees(user_id)";
 
-type TicketQueryRow = Omit<BacklogTicket, "tag_ids"> & {
+type TicketQueryRow = Omit<BacklogTicket, "tag_ids" | "assignee_ids"> & {
   ticket_tags: { tag_id: string }[] | null;
+  ticket_assignees: { user_id: string }[] | null;
 };
 
 function toBacklogTicket(row: TicketQueryRow): BacklogTicket {
-  const { ticket_tags, ...rest } = row;
-  return { ...rest, tag_ids: (ticket_tags ?? []).map((t) => t.tag_id) };
+  const { ticket_tags, ticket_assignees, ...rest } = row;
+  return {
+    ...rest,
+    tag_ids: (ticket_tags ?? []).map((t) => t.tag_id),
+    assignee_ids: (ticket_assignees ?? []).map((a) => a.user_id),
+  };
 }
 
 /** Every non-archived sprint, newest first (callers decide which are assignable). */
@@ -34,6 +41,50 @@ export async function listSprints(
     .is("archived_at", null)
     .order("created_at", { ascending: false });
   return (data ?? []) as SprintOption[];
+}
+
+/**
+ * Upcoming (planned) sprints for the Backlog split view: newest created at the top.
+ * Empty sprints are included so they stay visible as drop targets.
+ */
+export async function listPlannedSprints(
+  workspaceId: string,
+): Promise<SprintRecord[]> {
+  const all = await listSprintRecords(workspaceId);
+  return all
+    .filter((s) => s.status === "planned")
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+}
+
+/**
+ * Open tickets that belong on the Backlog split view: general backlog (no sprint)
+ * plus tickets already in a planned sprint. Active/completed sprint tickets live on Board.
+ */
+export async function listPlanningTickets(
+  workspaceId: string,
+  filters: TicketFilters,
+  plannedSprintIds: readonly string[],
+): Promise<{ tickets: BacklogTicket[]; truncated: boolean }> {
+  // Scope "any" / "in_sprint" to backlog + planned only so active board tickets do not
+  // crowd out the 300-row limit.
+  if (filters.sprint === "any" || filters.sprint === "in_sprint") {
+    const scoped: TicketFilters = { ...filters, archived: false, sprint: "any" };
+    const { tickets, truncated } = await listTickets(workspaceId, scoped);
+    const planned = new Set(plannedSprintIds);
+    const visible = tickets.filter(
+      (t) =>
+        t.sprint_id === null ||
+        (t.sprint_id !== null && planned.has(t.sprint_id)),
+    );
+    return {
+      tickets:
+        filters.sprint === "in_sprint"
+          ? visible.filter((t) => t.sprint_id !== null)
+          : visible,
+      truncated,
+    };
+  }
+  return listTickets(workspaceId, { ...filters, archived: false });
 }
 
 /** Every epic, open ones first (A to Z), then archived ones. Pickers hide the archived ones. */
@@ -100,8 +151,22 @@ export async function listTickets(
   if (filters.size === "none") query = query.is("size", null);
   else if (filters.size) query = query.eq("size", filters.size);
 
-  if (filters.assignee === "unassigned") query = query.is("assignee_id", null);
-  else if (filters.assignee !== "any") query = query.eq("assignee_id", filters.assignee);
+  if (filters.assignee === "unassigned") {
+    const { data: withAssignees } = await supabase
+      .from("tickets")
+      .select("id, ticket_assignees!inner(user_id)")
+      .eq("workspace_id", workspaceId);
+    const assignedIds = (withAssignees ?? []).map((row) => row.id as string);
+    if (assignedIds.length) query = query.not("id", "in", `(${assignedIds.join(",")})`);
+  } else if (filters.assignee !== "any") {
+    const { data: assigned } = await supabase
+      .from("ticket_assignees")
+      .select("ticket_id")
+      .eq("user_id", filters.assignee);
+    const ids = (assigned ?? []).map((row) => row.ticket_id as string);
+    if (ids.length === 0) return { tickets: [], truncated: false };
+    query = query.in("id", ids);
+  }
 
   if (filters.epic === "none") query = query.is("epic_id", null);
   else if (filters.epic !== "any") query = query.eq("epic_id", filters.epic);
@@ -120,6 +185,11 @@ export async function listTickets(
   }
 
   switch (filters.sort) {
+    case "manual":
+      query = query
+        .order("position", { ascending: true })
+        .order("number", { ascending: true });
+      break;
     case "oldest":
       query = query.order("number", { ascending: true });
       break;

@@ -99,7 +99,11 @@ type MemberQueryRow = {
   user_id: string;
   role: WorkspaceRole;
   created_at: string;
-  profiles: { email: string; display_name: string | null } | null;
+  profiles: {
+    email: string;
+    display_name: string | null;
+    avatar_url: string | null;
+  } | null;
 };
 
 export async function listWorkspaceMembers(
@@ -108,7 +112,7 @@ export async function listWorkspaceMembers(
   const supabase = await createClient();
   const { data } = await supabase
     .from("workspace_members")
-    .select("id, user_id, role, created_at, profiles(email, display_name)")
+    .select("id, user_id, role, created_at, profiles(email, display_name, avatar_url)")
     .eq("workspace_id", workspaceId)
     .order("created_at");
 
@@ -119,6 +123,7 @@ export async function listWorkspaceMembers(
     created_at: row.created_at,
     email: row.profiles?.email ?? "(unknown)",
     display_name: row.profiles?.display_name ?? null,
+    avatar_url: row.profiles?.avatar_url ?? null,
   }));
 }
 

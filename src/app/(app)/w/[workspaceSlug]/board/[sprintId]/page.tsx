@@ -21,7 +21,6 @@ import {
   listBoardTickets,
   listSprintRecords,
 } from "@/lib/board/data";
-import { memberLabel } from "@/lib/format";
 import { canEditTickets } from "@/lib/rbac";
 import { otherOpenSprints } from "@/lib/sprints/rules";
 import type { RawSearchParams } from "@/lib/tickets/filters";
@@ -81,7 +80,17 @@ async function SprintBoardView({
   const totals = summarizeBoard(stages, tickets);
   const unfinished = unfinishedTickets(stages, tickets);
   const percent = percentDone(totals);
-  const assigneeNames = Object.fromEntries(members.map((m) => [m.user_id, memberLabel(m)]));
+  const assigneesById = Object.fromEntries(
+    members.map((m) => [
+      m.user_id,
+      {
+        user_id: m.user_id,
+        email: m.email,
+        display_name: m.display_name,
+        avatar_url: m.avatar_url,
+      },
+    ]),
+  );
   const epicsById: Record<string, BoardEpic> = Object.fromEntries(
     epicOptions.map((e) => [
       e.id,
@@ -220,7 +229,7 @@ async function SprintBoardView({
         stages={stages}
         tickets={shownTickets}
         sprints={sprints}
-        assigneeNames={assigneeNames}
+        assigneesById={assigneesById}
         epics={epicsById}
         canChangeStage={canChangeStage}
         canMoveSprint={canMoveSprint}

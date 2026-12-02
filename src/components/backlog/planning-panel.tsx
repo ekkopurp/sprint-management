@@ -3,7 +3,8 @@
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, secondaryButtonClass } from "@/components/ui/styles";
-import { createSprintAction } from "@/lib/actions/ticket-actions";
+import { createSprintWithDetailsAction } from "@/lib/actions/sprint-actions";
+import { NAME_MAX } from "@/lib/tickets/validate";
 
 function useResettingAction(
   action: (payload: FormData) => void,
@@ -23,41 +24,63 @@ function useResettingAction(
   };
 }
 
-/** Quick way to create a sprint without leaving the backlog (the Board has the full form). */
+/**
+ * Create an upcoming (planned) sprint from the Backlog page.
+ * Name is free text — teams often use a date range like "2/18/27 - 3/3/27".
+ */
 export function PlanningPanel({ workspaceSlug }: { workspaceSlug: string }) {
-  const [sprintState, sprintAction, sprintPending] = useActionState(createSprintAction, null);
+  const [sprintState, sprintAction, sprintPending] = useActionState(
+    createSprintWithDetailsAction,
+    null,
+  );
   const sprintForm = useResettingAction(sprintAction, sprintState?.success);
 
   return (
     <div>
-      <form {...sprintForm} className="flex flex-col gap-2">
+      <form {...sprintForm} className="flex flex-col gap-3">
         <input type="hidden" name="workspace_slug" value={workspaceSlug} />
-        <label htmlFor="new-sprint-name" className="text-sm font-medium text-[var(--ink)]">
-          New sprint
-        </label>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="new-sprint-name" className="text-sm font-medium text-[var(--ink)]">
+            Upcoming sprint name
+          </label>
           <input
             id="new-sprint-name"
             name="name"
             required
-            maxLength={80}
-            placeholder="Sprint 1"
-            className={`${inputClass} flex-1`}
-          />
-          <select
-            name="status"
-            aria-label="Sprint status"
-            defaultValue="active"
+            maxLength={NAME_MAX}
+            placeholder="2/18/27 - 3/3/27"
             className={inputClass}
-          >
-            <option value="active">Active</option>
-            <option value="planned">Planned</option>
-          </select>
+          />
+          <p className="text-xs text-[var(--muted)]">
+            Use any name — date ranges work well. The sprint stays on this page until you press
+            Start.
+          </p>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-sprint-starts" className="text-sm font-medium text-[var(--ink)]">
+              Start date{" "}
+              <span className="font-normal text-[var(--muted)]">(optional)</span>
+            </label>
+            <input
+              id="new-sprint-starts"
+              name="starts_on"
+              type="date"
+              className={inputClass}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="new-sprint-ends" className="text-sm font-medium text-[var(--ink)]">
+              End date <span className="font-normal text-[var(--muted)]">(optional)</span>
+            </label>
+            <input id="new-sprint-ends" name="ends_on" type="date" className={inputClass} />
+          </div>
+        </div>
+        <input type="hidden" name="goal" value="" />
         <FormMessage state={sprintState} />
         <div>
           <button type="submit" disabled={sprintPending} className={secondaryButtonClass}>
-            {sprintPending ? "Creating…" : "Create sprint"}
+            {sprintPending ? "Creating…" : "Create upcoming sprint"}
           </button>
         </div>
       </form>

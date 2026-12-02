@@ -154,23 +154,38 @@ export function TicketForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id("assignee")} className={labelClass}>
-            Assignee
-          </label>
-          <select
-            id={id("assignee")}
-            name="assignee_id"
-            defaultValue={ticket?.assignee_id ?? ""}
-            className={inputClass}
+        <div className="flex flex-col gap-1.5 sm:col-span-1">
+          <span className={labelClass} id={id("assignees-label")}>
+            Assignees{" "}
+            <span className="font-normal text-[var(--muted)]">(optional)</span>
+          </span>
+          <div
+            role="group"
+            aria-labelledby={id("assignees-label")}
+            className="flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-md border border-[var(--border)] bg-white px-3 py-2"
           >
-            <option value="">Unassigned</option>
-            {members.map((member) => (
-              <option key={member.user_id} value={member.user_id}>
-                {memberLabel(member)}
-              </option>
-            ))}
-          </select>
+            {members.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">No members yet.</p>
+            ) : (
+              members.map((member) => {
+                const checked = ticket?.assignee_ids.includes(member.user_id) ?? false;
+                return (
+                  <label
+                    key={member.user_id}
+                    className="flex cursor-pointer items-center gap-2 text-sm text-[var(--ink)]"
+                  >
+                    <input
+                      type="checkbox"
+                      name="assignee_ids"
+                      value={member.user_id}
+                      defaultChecked={checked}
+                    />
+                    {memberLabel(member)}
+                  </label>
+                );
+              })
+            )}
+          </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={id("sprint")} className={labelClass}>
