@@ -18,6 +18,7 @@ import {
   listTicketComments,
   listWorkspaceTags,
 } from "@/lib/tickets/data";
+import { PageLoading } from "@/components/ui/page-loading";
 import {
   getCurrentUser,
   getWorkspaceAccess,
@@ -30,7 +31,7 @@ export default function TicketPage({
   params: Promise<{ workspaceSlug: string; ticketNumber: string }>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading ticket…</p>}>
+    <Suspense fallback={<PageLoading label="Loading ticket…" />}>
       <Ticket params={params} />
     </Suspense>
   );

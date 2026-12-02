@@ -117,13 +117,19 @@ export function SignupForm({ nextPath = "/home" }: { nextPath?: string }) {
       </div>
 
       {error ? (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
           {error}
         </p>
       ) : null}
 
       {info ? (
-        <p className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--ink)]">
+        <p
+          role="status"
+          className="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--ink)]"
+        >
           {info}{" "}
           <Link
             href={nextPath === "/home" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}

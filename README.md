@@ -6,7 +6,7 @@ Internal Project & Sprint Management app for Double the Donation.
 
 ## Current phase
 
-**Phase 5 — Epics:** an Epics page with progress by stage, adding tickets to epics, archive and restore, epic chips and a board epic filter. (Phase 4: sprints, a Kanban board with drag and drop, complete-sprint prompt, and board stage settings. Phase 3: backlog with tickets, filters, comments and @mentions. Phase 2: workspaces, roles, invites. Phase 1: email/password auth.)
+**Phase 6 — Polish & hardening:** empty/loading/error states, basic a11y, index tuning, invite expiry cron, RLS audit, and env docs for the single Vercel + single Supabase setup. (Phase 5: epics. Phase 4: sprint board. Phase 3: backlog. Phase 2: workspaces & invites. Phase 1: email/password auth.)
 
 | Doc | Purpose |
 |-----|---------|
@@ -16,6 +16,9 @@ Internal Project & Sprint Management app for Double the Donation.
 | [docs/phase-3-backlog.md](docs/phase-3-backlog.md) | Backlog, comments, SQL to run, local test steps |
 | [docs/phase-4-board.md](docs/phase-4-board.md) | Sprint board, stages, SQL to run, local test steps |
 | [docs/phase-5-epics.md](docs/phase-5-epics.md) | Epics, progress, board filter, SQL to run, local test steps |
+| [docs/phase-6-polish.md](docs/phase-6-polish.md) | Polish, cron, RLS audit notes, dogfood checklist |
+| [docs/env-and-hosting.md](docs/env-and-hosting.md) | One Vercel + one Supabase env map and cron |
+| [docs/rls-audit-phase6.md](docs/rls-audit-phase6.md) | RLS audit findings and P0 fixes |
 
 ### Secrets (never commit)
 
@@ -24,11 +27,14 @@ Server / Cursor / Vercel:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `CRON_SECRET` (invite expiry cron; required on Vercel for the daily job)
 
 Browser client (required for login/signup/sign-out in the browser):
 
 - `NEXT_PUBLIC_SUPABASE_URL` (same value as `SUPABASE_URL`)
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same value as `SUPABASE_ANON_KEY`)
+
+Optional: `NEXT_PUBLIC_SITE_URL` for invite links and auth redirects.
 
 ### Scripts
 
@@ -39,6 +45,7 @@ npm run dev
 npm run build
 npm test         # unit tests
 npm run lint
+npm run typecheck
 ```
 
 ### Migrations
@@ -48,4 +55,4 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-Or run each file in `supabase/migrations/` (oldest first: phase 0, then the phase 2, 3, 4 and 5 files) in the Supabase SQL Editor.
+Or run each file in `supabase/migrations/` (oldest first: phase 0, then the phase 2, 3, 4, 5 and 6 files) in the Supabase SQL Editor.

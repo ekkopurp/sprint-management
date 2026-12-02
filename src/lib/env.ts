@@ -10,6 +10,9 @@
  *
  * Auth v1: email + password. Enable Email in Supabase Dashboard
  * (Authentication → Providers → Email). Google SSO is deferred.
+ *
+ * Phase 6: set CRON_SECRET on Vercel for /api/cron/expire-invites.
+ * Full map: docs/env-and-hosting.md.
  */
 export function getSupabaseUrl(): string {
   const url =

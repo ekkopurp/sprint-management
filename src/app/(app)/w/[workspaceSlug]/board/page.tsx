@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { SprintForm } from "@/components/board/sprint-form";
 import { SprintStatusBadge } from "@/components/board/sprint-status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageLoading } from "@/components/ui/page-loading";
 import { cardClass } from "@/components/ui/styles";
 import { percentDone } from "@/lib/board/columns";
 import { listSprintRecords, sprintTotals } from "@/lib/board/data";
@@ -19,7 +21,7 @@ export default function BoardIndexPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading sprints…</p>}>
+    <Suspense fallback={<PageLoading label="Loading sprints…" />}>
       <BoardIndex params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -89,9 +91,9 @@ async function BoardIndex({
       )}
 
       {sprints.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center text-sm text-[var(--muted)]">
+        <EmptyState>
           {canEdit ? "No sprints yet. Create the first one above." : "No sprints yet."}
-        </p>
+        </EmptyState>
       ) : null}
 
       {groups.map((group) =>

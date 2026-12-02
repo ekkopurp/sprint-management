@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { EpicForm } from "@/components/epics/epic-form";
 import { EpicProgressBar } from "@/components/epics/epic-progress-bar";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageLoading } from "@/components/ui/page-loading";
 import { cardClass } from "@/components/ui/styles";
 import { countEpics, epicTotals, listEpicRecords } from "@/lib/epics/data";
 import { EMPTY_EPIC_TOTALS, isEpicOverdue } from "@/lib/epics/rules";
@@ -19,7 +21,7 @@ export default function EpicsPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--muted)]">Loading epics…</p>}>
+    <Suspense fallback={<PageLoading label="Loading epics…" />}>
       <Epics params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -103,13 +105,13 @@ async function Epics({
       </nav>
 
       {epics.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center text-sm text-[var(--muted)]">
+        <EmptyState>
           {showArchived
             ? "No archived epics."
             : canEdit
               ? "No epics yet. Create the first one above."
               : "No epics yet."}
-        </p>
+        </EmptyState>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {epics.map((epic) => {

@@ -5,6 +5,7 @@ import { cardClass } from "@/components/ui/styles";
 import { ROLE_LABELS, canAdmin, canEditTickets } from "@/lib/rbac";
 import { getWorkspaceAccess, listWorkspaceStages } from "@/lib/workspaces/data";
 import { describeRole } from "@/lib/workspaces/invites";
+import { PageLoading } from "@/components/ui/page-loading";
 
 export default function WorkspaceOverviewPage({
   params,
@@ -12,7 +13,7 @@ export default function WorkspaceOverviewPage({
   params: Promise<{ workspaceSlug: string }>;
 }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading label="Loading workspace…" />}>
       <Overview params={params} />
     </Suspense>
   );
