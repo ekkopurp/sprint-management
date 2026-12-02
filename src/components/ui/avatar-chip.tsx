@@ -29,9 +29,9 @@ export function AvatarChip({
   size?: "sm" | "md";
 }) {
   const label = memberLabel(person);
-  const dim = size === "md" ? "h-10 w-10 text-sm" : "h-7 min-w-7 text-[11px]";
+  const dim = size === "md" ? "h-10 w-10 text-sm" : "h-7 w-7 text-[11px]";
   const shared =
-    `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-2)] font-semibold uppercase tracking-wide text-[var(--ink)] shadow-sm ${dim}`;
+    `inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-2)] font-semibold uppercase tracking-wide text-[var(--ink)] shadow-sm ${dim}`;
 
   if (person.avatar_url) {
     return (
@@ -40,13 +40,15 @@ export function AvatarChip({
         src={person.avatar_url}
         alt={label}
         title={label}
+        width={size === "md" ? 40 : 28}
+        height={size === "md" ? 40 : 28}
         className={`${shared} object-cover p-0`}
       />
     );
   }
 
   return (
-    <span title={label} className={`${shared} px-1.5`}>
+    <span title={label} className={shared}>
       {personInitials(person)}
     </span>
   );
