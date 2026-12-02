@@ -11,7 +11,9 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **New upcoming sprint** on Backlog, or Board sprint form |
 | **Start** on each upcoming sprint → status becomes active, sprint leaves Backlog and shows on Board | Sprint header |
 | Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
+| Page title `Backlog - {workspace name}`; previews show tags, type (top-right), priority color bar, assignee initials | Split view |
 | View role: read-only (no drag, no Start, no create) | Same page |
+| Ticket click → description/comments modal | **Out of scope** (title still opens ticket page) |
 
 Existing nav (Overview / Backlog / Board / Epics / Settings) and product branding stay as they are. The classic ticket table still appears when you filter to **archived** tickets. Authenticated pages use the **full window width** with only a small side padding (no centered narrow column).
 
