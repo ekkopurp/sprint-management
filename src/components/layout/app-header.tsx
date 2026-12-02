@@ -39,7 +39,7 @@ async function UserMenu() {
 export function AppHeader() {
   return (
     <header className="border-b border-[var(--border)] bg-white">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+      <div className="flex h-14 w-full items-center justify-between px-3 sm:px-4 lg:px-5">
         <div className="flex items-center gap-4">
           <Link
             href="/home"

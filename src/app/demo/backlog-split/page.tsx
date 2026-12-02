@@ -6,7 +6,7 @@ import { BacklogSplitDemo } from "@/components/backlog/backlog-split-demo";
  */
 export default function BacklogSplitDemoPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 bg-[var(--surface)] px-4 py-8">
+    <main className="flex min-h-screen w-full flex-col gap-6 bg-[var(--surface)] px-3 py-6 sm:px-4 lg:px-5">
       <div>
         <p className="text-sm font-medium text-[var(--accent)]">Sprint Management</p>
         <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">Backlog</h1>
