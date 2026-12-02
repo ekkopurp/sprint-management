@@ -159,6 +159,8 @@ export type BacklogTicket = {
   epic_id: string | null;
   assignee_id: string | null;
   reporter_id: string | null;
+  /** Board / backlog list order within a sprint (or the general backlog). */
+  position: number;
   archived_at: string | null;
   created_at: string;
   updated_at: string;

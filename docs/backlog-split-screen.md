@@ -1,0 +1,101 @@
+# Backlog split-screen redesign
+
+Plain-language guide for Erin. Auth is still **email + password**.
+
+## What you get
+
+| Feature | Where |
+|---------|-------|
+| Split Backlog: left = tickets not in a sprint; right = upcoming (planned) sprints | `/w/<workspace>/backlog` |
+| Upcoming sprints stacked newest-created on top (empty sprints still shown) | Right column |
+| Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **New upcoming sprint** on Backlog, or Board sprint form |
+| **Start** on each upcoming sprint → status becomes active, sprint leaves Backlog and shows on Board | Sprint header |
+| Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
+| View role: read-only (no drag, no Start, no create) | Same page |
+
+Existing nav (Overview / Backlog / Board / Epics / Settings) and product branding stay as they are. The classic ticket table still appears when you filter to **archived** tickets.
+
+### Who can do what
+
+| | Admin | Edit | View |
+|---|:---:|:---:|:---:|
+| See the split Backlog | yes | yes | yes |
+| Drag tickets / Start sprint / create tickets & upcoming sprints | yes | yes | no |
+| Comment on tickets | yes | yes | yes |
+
+## What Erin must run in the Supabase SQL Editor (one time)
+
+Phases 0–6 must already be applied.
+
+1. Open your Supabase project → **SQL Editor** → **New query**.
+2. Get the SQL onto your clipboard. In Terminal, from the unzipped project folder, run:
+
+   ```bash
+   pbcopy < supabase/migrations/20261205120000_backlog_split_screen.sql
+   ```
+
+   (To read it first: `open -e supabase/migrations/20261205120000_backlog_split_screen.sql`.)
+3. Paste into the SQL Editor (Cmd+V) and click **Run**. You should see **Success. No rows returned.**
+4. (Optional check) run: `select proname from pg_proc where proname = 'move_backlog_ticket';` — you should see **1 row**.
+
+It is safe to run more than once.
+
+## Step-by-step local test (ZIP — no git)
+
+All commands go in the **Terminal** app. (In Cursor, **Cmd+N** opens a new agent chat, not a new file. There is no sidebar **New File** — use Terminal or Save As from an existing file.)
+
+**Get the code**
+
+1. On the GitHub PR page, click the green **Code** button → **Download ZIP**.
+2. Double-click the ZIP in Downloads to unzip.
+3. Copy `.env.local` from your previous phase folder into the new folder (hidden file: Finder **Cmd+Shift+.**). Exact copy steps:
+
+   ```bash
+   ls ~/Documents | grep -i sprint
+   # Pick the folder you used for Phase 6 (name may vary). Example:
+   PREV=~/Documents/sprint-management-cursor-phase-6-polish-hardening-b051
+   NEW=~/Downloads/sprint-management-cursor-backlog-split-screen-1665
+   ls -la "$PREV/.env.local"
+   cp "$PREV/.env.local" "$NEW/.env.local"
+   ls -la "$NEW/.env.local"
+   ```
+
+   If your Phase 6 folder lives somewhere else, change `PREV` after the `ls` check. No new env keys are required for this change.
+
+4. Install and run:
+
+   ```bash
+   cd ~/Downloads/sprint-management-cursor-backlog-split-screen-1665
+   npm install
+   ```
+
+5. Run the SQL migration above, then:
+
+   ```bash
+   npm run dev
+   ```
+
+6. Open <http://localhost:3000> and sign in as **Admin**. For the View-role check, use the Phase 2 view account in a private window.
+
+Stop the server with Ctrl+C in Terminal.
+
+**A. Split layout**
+
+1. Open **Backlog**. You should see a vertical split: **Backlog (N)** on the left, **Upcoming sprints** on the right.
+2. Create an upcoming sprint named like `2/18/27 - 3/3/27` (optional dates). It appears on the right even with **0** tickets.
+3. Create a second upcoming sprint. The **newest** one is at the **top**.
+
+**B. Drag and drop (Admin / Edit)**
+
+1. Create a few tickets in the general backlog (or use existing ones).
+2. Drag a ticket into an upcoming sprint; drag between sprints; drag back to the left backlog; reorder within a list.
+3. As **View**, confirm there is no drag, no Start, and no create forms.
+
+**C. Start**
+
+1. On an upcoming sprint header, press **Start**. The sprint disappears from Backlog and appears under **Board** as active.
+
+## Notes
+
+- Tickets already in an **active** sprint stay on the Board; they do not appear in this Backlog split.
+- Default sort is **Manual order (drag)** so list order matches what you drag.

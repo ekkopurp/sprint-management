@@ -166,3 +166,42 @@ export async function moveBoardTicketAction(input: {
   refresh(guard.workspace.slug);
   return {};
 }
+
+/**
+ * Backlog split-screen drag-and-drop: put a ticket in the general backlog or a planned
+ * sprint list, optionally in front of another card. Does not change stage.
+ */
+export async function moveBacklogTicketAction(input: {
+  workspaceSlug: string;
+  ticketId: string;
+  sprintId: string | null;
+  beforeTicketId?: string | null;
+}): Promise<{ error?: string }> {
+  const guard = await requireTicketEditor(String(input.workspaceSlug ?? ""));
+  if ("error" in guard) return { error: guard.error };
+
+  if (!isUuid(input.ticketId)) {
+    return { error: "That move was not understood. Reload the page and try again." };
+  }
+  const sprintId = input.sprintId ?? null;
+  if (sprintId !== null && !isUuid(sprintId)) {
+    return { error: "That move was not understood. Reload the page and try again." };
+  }
+  const before = input.beforeTicketId ?? null;
+  if (before !== null && !isUuid(before)) {
+    return { error: "That move was not understood. Reload the page and try again." };
+  }
+
+  const { error } = await guard.supabase.rpc("move_backlog_ticket", {
+    p_ticket_id: input.ticketId,
+    p_sprint_id: sprintId,
+    p_before_ticket_id: before,
+  });
+  if (error) {
+    refresh(guard.workspace.slug);
+    return { error: friendlyError(error.message) };
+  }
+
+  refresh(guard.workspace.slug);
+  return {};
+}

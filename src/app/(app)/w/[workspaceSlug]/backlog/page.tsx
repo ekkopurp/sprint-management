@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { BacklogSplitBoard } from "@/components/backlog/backlog-split-board";
 import { PlanningPanel } from "@/components/backlog/planning-panel";
 import { TicketFiltersForm } from "@/components/backlog/ticket-filters";
 import { TicketForm } from "@/components/backlog/ticket-form";
@@ -12,6 +13,8 @@ import { canEditTickets } from "@/lib/rbac";
 import {
   TICKET_LIST_LIMIT,
   listEpicOptions,
+  listPlannedSprints,
+  listPlanningTickets,
   listSprints,
   listTickets,
   listWorkspaceTags,
@@ -49,28 +52,72 @@ async function Backlog({
   const workspace = await getWorkspaceAccess(workspaceSlug);
   if (!workspace) notFound();
 
-  const [members, sprints, epics, tags, { tickets, truncated }] = await Promise.all([
+  const [members, sprints, plannedSprints, epics, tags] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
+    listPlannedSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
-    listTickets(workspace.id, filters),
   ]);
 
   const canEdit = canEditTickets(workspace.role) && !workspace.archived_at;
   const basePath = `/w/${workspace.slug}/backlog`;
   const filtered = hasActiveFilters(filters);
-  const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
+
+  // Archived tickets keep the classic table; the split view is for open planning.
+  if (filters.archived) {
+    const { tickets, truncated } = await listTickets(workspace.id, filters);
+    const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
+    return (
+      <main className="flex flex-col gap-6">
+        <BacklogHeader />
+        <FiltersCard
+          basePath={basePath}
+          filters={filters}
+          members={members}
+          sprints={sprints}
+          epics={epics}
+          tags={tags}
+        />
+        <section aria-labelledby="tickets-heading" className="flex flex-col gap-3">
+          <h2 id="tickets-heading" className="text-base font-medium text-[var(--ink)]">
+            {tickets.length} archived {tickets.length === 1 ? "ticket" : "tickets"}
+            {totalPoints ? (
+              <span className="font-normal text-[var(--muted)]"> · {totalPoints} points</span>
+            ) : null}
+          </h2>
+          {truncated ? (
+            <p role="status" className="text-sm text-amber-900">
+              Showing the first {TICKET_LIST_LIMIT} tickets. Use the filters to narrow the list.
+            </p>
+          ) : null}
+          {tickets.length ? (
+            <TicketTable
+              workspaceSlug={workspace.slug}
+              tickets={tickets}
+              members={members}
+              sprints={sprints}
+              epics={epics}
+              tags={tags}
+              canEdit={canEdit}
+            />
+          ) : (
+            <EmptyState>No archived tickets match these filters.</EmptyState>
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  const { tickets, truncated } = await listPlanningTickets(
+    workspace.id,
+    filters,
+    plannedSprints.map((s) => s.id),
+  );
 
   return (
     <main className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">Backlog</h1>
-        <p className="mt-1 text-sm text-[var(--muted)]">
-          {filters.archived ? "Archived tickets" : "All open tickets"}, in a sprint or not.
-          Tickets you put in a sprint will appear on that sprint&apos;s board.
-        </p>
-      </div>
+      <BacklogHeader />
 
       {canEdit ? (
         <section className={cardClass} aria-labelledby="new-ticket-heading">
@@ -86,7 +133,7 @@ async function Backlog({
                 mode="create"
                 workspaceSlug={workspace.slug}
                 members={members}
-                sprints={sprints}
+                sprints={sprints.filter((s) => s.status === "planned" || s.status === "active")}
                 epics={epics}
               />
             </div>
@@ -107,11 +154,15 @@ async function Backlog({
               id="planning-heading"
               className="cursor-pointer text-base font-medium text-[var(--ink)]"
             >
-              Quick sprint
+              New upcoming sprint
             </summary>
             <p className="mb-4 mt-2 text-sm text-[var(--muted)]">
-              A quick way to create a sprint so you can assign tickets to it. Sprints have their
-              own page under Board, and epics live under{" "}
+              Creates a planned sprint on the right. Press <strong>Start</strong> when the team is
+              ready — it moves to the{" "}
+              <Link href={`/w/${workspace.slug}/board`} className="underline">
+                Board
+              </Link>
+              . Active sprints and epics live under Board and{" "}
               <Link href={`/w/${workspace.slug}/epics`} className="underline">
                 Epics
               </Link>
@@ -122,52 +173,85 @@ async function Backlog({
         </section>
       ) : null}
 
-      <section className={cardClass} aria-labelledby="filters-heading">
-        <h2 id="filters-heading" className="mb-3 text-base font-medium text-[var(--ink)]">
-          Filter and sort
-        </h2>
-        <TicketFiltersForm
-          basePath={basePath}
-          filters={filters}
-          members={members}
-          sprints={sprints}
-          epics={epics}
-          tags={tags}
-        />
-      </section>
+      <FiltersCard
+        basePath={basePath}
+        filters={filters}
+        members={members}
+        sprints={sprints}
+        epics={epics}
+        tags={tags}
+      />
 
-      <section aria-labelledby="tickets-heading" className="flex flex-col gap-3">
-        <h2 id="tickets-heading" className="text-base font-medium text-[var(--ink)]">
-          {tickets.length} {tickets.length === 1 ? "ticket" : "tickets"}
-          {totalPoints ? (
-            <span className="font-normal text-[var(--muted)]"> · {totalPoints} points</span>
-          ) : null}
-        </h2>
-        {truncated ? (
-          <p role="status" className="text-sm text-amber-900">
-            Showing the first {TICKET_LIST_LIMIT} tickets. Use the filters to narrow the list.
-          </p>
-        ) : null}
-        {tickets.length ? (
-          <TicketTable
-            workspaceSlug={workspace.slug}
-            tickets={tickets}
+      {truncated ? (
+        <p role="status" className="text-sm text-amber-900">
+          Showing the first {TICKET_LIST_LIMIT} tickets. Use the filters to narrow the list.
+        </p>
+      ) : null}
+
+      {tickets.length === 0 && plannedSprints.length === 0 && !canEdit ? (
+        <EmptyState>
+          {filtered ? "No tickets match these filters." : "No tickets yet."}
+        </EmptyState>
+      ) : (
+        <BacklogSplitBoard
+          workspaceSlug={workspace.slug}
+          tickets={tickets}
+          plannedSprints={plannedSprints}
+          members={members}
+          canEdit={canEdit}
+        />
+      )}
+    </main>
+  );
+}
+
+function BacklogHeader() {
+  return (
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">Backlog</h1>
+      <p className="mt-1 text-sm text-[var(--muted)]">
+        Left: tickets not in a sprint. Right: upcoming (planned) sprints — newest created on top.
+        Start a sprint to move it to the Board.
+      </p>
+    </div>
+  );
+}
+
+function FiltersCard({
+  basePath,
+  filters,
+  members,
+  sprints,
+  epics,
+  tags,
+}: {
+  basePath: string;
+  filters: ReturnType<typeof parseTicketFilters>;
+  members: Awaited<ReturnType<typeof listWorkspaceMembers>>;
+  sprints: Awaited<ReturnType<typeof listSprints>>;
+  epics: Awaited<ReturnType<typeof listEpicOptions>>;
+  tags: Awaited<ReturnType<typeof listWorkspaceTags>>;
+}) {
+  return (
+    <section className={cardClass} aria-labelledby="filters-heading">
+      <details>
+        <summary
+          id="filters-heading"
+          className="cursor-pointer text-base font-medium text-[var(--ink)]"
+        >
+          Filter and sort
+        </summary>
+        <div className="mt-3">
+          <TicketFiltersForm
+            basePath={basePath}
+            filters={filters}
             members={members}
             sprints={sprints}
             epics={epics}
             tags={tags}
-            canEdit={canEdit}
           />
-        ) : (
-          <EmptyState>
-            {filtered
-              ? "No tickets match these filters."
-              : canEdit
-                ? "No tickets yet. Create the first one above."
-                : "No tickets yet."}
-          </EmptyState>
-        )}
-      </section>
-    </main>
+        </div>
+      </details>
+    </section>
   );
 }

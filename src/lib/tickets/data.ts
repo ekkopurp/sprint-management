@@ -1,17 +1,19 @@
 import { createClient } from "@/lib/supabase/server";
+import { listSprintRecords } from "@/lib/board/data";
 import type { TicketFilters } from "@/lib/tickets/filters";
 import type {
   BacklogTicket,
   CommentRow,
   EpicOption,
   SprintOption,
+  SprintRecord,
   TagOption,
 } from "@/types/app";
 
 export const TICKET_LIST_LIMIT = 300;
 
 const TICKET_COLUMNS =
-  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, assignee_id, reporter_id, archived_at, created_at, updated_at, ticket_tags(tag_id)";
+  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, assignee_id, reporter_id, position, archived_at, created_at, updated_at, ticket_tags(tag_id)";
 
 type TicketQueryRow = Omit<BacklogTicket, "tag_ids"> & {
   ticket_tags: { tag_id: string }[] | null;
@@ -34,6 +36,50 @@ export async function listSprints(
     .is("archived_at", null)
     .order("created_at", { ascending: false });
   return (data ?? []) as SprintOption[];
+}
+
+/**
+ * Upcoming (planned) sprints for the Backlog split view: newest created at the top.
+ * Empty sprints are included so they stay visible as drop targets.
+ */
+export async function listPlannedSprints(
+  workspaceId: string,
+): Promise<SprintRecord[]> {
+  const all = await listSprintRecords(workspaceId);
+  return all
+    .filter((s) => s.status === "planned")
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+}
+
+/**
+ * Open tickets that belong on the Backlog split view: general backlog (no sprint)
+ * plus tickets already in a planned sprint. Active/completed sprint tickets live on Board.
+ */
+export async function listPlanningTickets(
+  workspaceId: string,
+  filters: TicketFilters,
+  plannedSprintIds: readonly string[],
+): Promise<{ tickets: BacklogTicket[]; truncated: boolean }> {
+  // Scope "any" / "in_sprint" to backlog + planned only so active board tickets do not
+  // crowd out the 300-row limit.
+  if (filters.sprint === "any" || filters.sprint === "in_sprint") {
+    const scoped: TicketFilters = { ...filters, archived: false, sprint: "any" };
+    const { tickets, truncated } = await listTickets(workspaceId, scoped);
+    const planned = new Set(plannedSprintIds);
+    const visible = tickets.filter(
+      (t) =>
+        t.sprint_id === null ||
+        (t.sprint_id !== null && planned.has(t.sprint_id)),
+    );
+    return {
+      tickets:
+        filters.sprint === "in_sprint"
+          ? visible.filter((t) => t.sprint_id !== null)
+          : visible,
+      truncated,
+    };
+  }
+  return listTickets(workspaceId, { ...filters, archived: false });
 }
 
 /** Every epic, open ones first (A to Z), then archived ones. Pickers hide the archived ones. */
@@ -120,6 +166,11 @@ export async function listTickets(
   }
 
   switch (filters.sort) {
+    case "manual":
+      query = query
+        .order("position", { ascending: true })
+        .order("number", { ascending: true });
+      break;
     case "oldest":
       query = query.order("number", { ascending: true });
       break;
