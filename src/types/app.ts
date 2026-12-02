@@ -65,6 +65,8 @@ export type MemberRow = {
   created_at: string;
   email: string;
   display_name: string | null;
+  /** Public profile photo URL when set; assignee chips fall back to initials. */
+  avatar_url: string | null;
 };
 
 export type PendingInviteRow = {

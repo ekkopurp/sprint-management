@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
-import { memberLabel } from "@/lib/format";
+import { AvatarChipList } from "@/components/ui/avatar-chip";
 import { TICKET_PRIORITY_LABELS } from "@/lib/tickets/options";
 import type { BacklogTicket, MemberRow, TagOption } from "@/types/app";
 import type { TicketPriority } from "@/types/database";
@@ -12,18 +12,6 @@ const PRIORITY_BAR: Record<TicketPriority, string> = {
   medium: "bg-amber-400",
   low: "bg-teal-500",
 };
-
-function initials(member: Pick<MemberRow, "display_name" | "email">): string {
-  const label = memberLabel(member).trim();
-  const parts = label.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-  }
-  if (label.includes("@")) {
-    return label.slice(0, 2).toUpperCase();
-  }
-  return label.slice(0, 2).toUpperCase() || "?";
-}
 
 /** Left-edge priority color; gray when priority is missing. */
 export function PriorityBar({ priority }: { priority: TicketPriority | null | undefined }) {
@@ -39,22 +27,7 @@ export function PriorityBar({ priority }: { priority: TicketPriority | null | un
 }
 
 export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
-  if (!assignees.length) {
-    return <span className="text-xs text-[var(--muted)]">Unassigned</span>;
-  }
-  return (
-    <ul className="flex flex-wrap items-center justify-end gap-1" aria-label="Assignees">
-      {assignees.map((member) => (
-        <li
-          key={member.user_id}
-          title={memberLabel(member)}
-          className="flex h-7 min-w-7 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ink)] shadow-sm"
-        >
-          {initials(member)}
-        </li>
-      ))}
-    </ul>
-  );
+  return <AvatarChipList people={assignees} />;
 }
 
 /** Resolve every assignee chip for a ticket (order follows `assignee_ids`). */

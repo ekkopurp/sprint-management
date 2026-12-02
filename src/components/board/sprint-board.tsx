@@ -9,6 +9,7 @@ import {
   dropBeforeId,
   type BoardMove,
 } from "@/lib/board/columns";
+import type { AvatarPerson } from "@/components/ui/avatar-chip";
 import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
 
 type DropTarget = { stageId: string; beforeId: string | null };
@@ -18,7 +19,7 @@ export function SprintBoard({
   stages,
   tickets,
   sprints,
-  assigneeNames,
+  assigneesById,
   epics,
   canChangeStage,
   canMoveSprint,
@@ -27,7 +28,7 @@ export function SprintBoard({
   stages: StageRow[];
   tickets: BoardTicket[];
   sprints: SprintOption[];
-  assigneeNames: Record<string, string>;
+  assigneesById: Record<string, AvatarPerson>;
   epics: Record<string, BoardEpic>;
   /** Editor, sprint is active, workspace is live: tickets may change stage and be reordered. */
   canChangeStage: boolean;
@@ -153,9 +154,9 @@ export function SprintBoard({
                       ticket={ticket}
                       stages={stages}
                       sprints={sprints}
-                      assigneeNames={ticket.assignee_ids
-                        .map((id) => assigneeNames[id])
-                        .filter((name): name is string => Boolean(name))}
+                      assignees={ticket.assignee_ids
+                        .map((id) => assigneesById[id])
+                        .filter((person): person is AvatarPerson => Boolean(person))}
                       epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
                       dragging={draggingId === ticket.id}
                       draggable={canChangeStage}

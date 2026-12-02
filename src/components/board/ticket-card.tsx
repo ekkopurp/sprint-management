@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EpicChip } from "@/components/epics/epic-chip";
 import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
+import { AvatarChipList, type AvatarPerson } from "@/components/ui/avatar-chip";
 import { inputClass } from "@/components/ui/styles";
 import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
 
@@ -12,7 +13,7 @@ export function TicketCard({
   ticket,
   stages,
   sprints,
-  assigneeNames,
+  assignees,
   epic,
   dragging,
   draggable,
@@ -26,7 +27,7 @@ export function TicketCard({
   ticket: BoardTicket;
   stages: StageRow[];
   sprints: SprintOption[];
-  assigneeNames: string[];
+  assignees: AvatarPerson[];
   epic: BoardEpic | null;
   dragging: boolean;
   draggable: boolean;
@@ -67,11 +68,9 @@ export function TicketCard({
           <EpicChip workspaceSlug={workspaceSlug} epic={epic} />
         </div>
       ) : null}
-      <p className="mt-2 truncate text-xs text-[var(--muted)]">
-        {assigneeNames.length
-          ? `Assigned to ${assigneeNames.join(", ")}`
-          : "Unassigned"}
-      </p>
+      <div className="mt-2 flex justify-end">
+        <AvatarChipList people={assignees} />
+      </div>
 
       {canChangeStage || canMoveSprint ? (
         <details className="mt-2">

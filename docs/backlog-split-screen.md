@@ -11,8 +11,9 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **New upcoming sprint** on Backlog, or Board sprint form |
 | **Start** on each upcoming sprint → status becomes active, sprint leaves Backlog and shows on Board | Sprint header |
 | Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
-| Page title `Backlog - {workspace name}`; previews show tags, type (top-right), priority color bar, **all** assignee initials | Split view |
+| Page title `Backlog - {workspace name}`; previews show tags, type (top-right), priority color bar, **all** assignees (photo or initials) | Split view |
 | Tickets can have **many assignees** (optional — empty is fine, including in an active sprint) | Create / edit ticket, previews, board cards |
+| Profile photo upload; assignee chips use the photo when set, else initials | **Account** in the header → `/account` |
 | View role: read-only (no drag, no Start, no create) | Same page |
 | Ticket click → description/comments modal | **Out of scope** (title still opens ticket page) |
 
@@ -28,35 +29,33 @@ Existing nav (Overview / Backlog / Board / Epics / Settings) and product brandin
 
 ## What Erin must run in the Supabase SQL Editor (one time)
 
-Phases 0–6 must already be applied. Run **both** migrations below (order matters).
+Phases 0–6 must already be applied. Run **all three** migrations below (order matters).
 
 1. Open your Supabase project → **SQL Editor** → **New query**.
-2. Get each SQL onto your clipboard. In Terminal, from the unzipped project folder, run:
+2. Get each SQL onto your clipboard. In Terminal, from the unzipped project folder, run each file, paste into the SQL Editor, and **Run**:
 
    ```bash
    pbcopy < supabase/migrations/20261205120000_backlog_split_screen.sql
-   ```
+   # Paste → Run (move_backlog_ticket)
 
-   Paste into the SQL Editor (Cmd+V) and click **Run**. You should see **Success. No rows returned.**
-
-   Then:
-
-   ```bash
    pbcopy < supabase/migrations/20261206120000_ticket_assignees.sql
+   # Paste → Run (ticket_assignees + backfill)
+
+   pbcopy < supabase/migrations/20261207120000_profile_avatars.sql
+   # Paste → Run (avatars storage bucket + policies)
    ```
 
-   Paste and **Run** again (creates `ticket_assignees` and backfills from the old single `assignee_id`).
+   Each should show **Success. No rows returned.** (storage policies may return notices).
 
 3. (Optional checks)
 
    ```sql
    select proname from pg_proc where proname = 'move_backlog_ticket';
    select to_regclass('public.ticket_assignees');
+   select id, public from storage.buckets where id = 'avatars';
    ```
 
-   You should see **1 row** for the function and `ticket_assignees` for the table.
-
-Both scripts are safe to run more than once.
+All three scripts are safe to run more than once.
 
 ## Step-by-step local test (ZIP — no git)
 

@@ -25,6 +25,7 @@ const DEMO_MEMBERS: MemberRow[] = [
     created_at: "2026-11-01T00:00:00Z",
     email: "erin@example.com",
     display_name: "Erin Lavender",
+    avatar_url: null,
   },
   {
     id: "m2",
@@ -33,6 +34,7 @@ const DEMO_MEMBERS: MemberRow[] = [
     created_at: "2026-11-01T00:00:00Z",
     email: "eric@example.com",
     display_name: "Eric Caspary",
+    avatar_url: null,
   },
   {
     id: "m3",
@@ -41,6 +43,8 @@ const DEMO_MEMBERS: MemberRow[] = [
     created_at: "2026-11-01T00:00:00Z",
     email: "megan@example.com",
     display_name: "Megan Espina",
+    // Fixture photo so Try Live shows photo + initials side by side.
+    avatar_url: "/demo-avatars/megan.svg",
   },
 ];
 

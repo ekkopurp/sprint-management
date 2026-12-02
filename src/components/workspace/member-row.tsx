@@ -7,6 +7,7 @@ import {
   inputClass,
   secondaryButtonClass,
 } from "@/components/ui/styles";
+import { AvatarChip } from "@/components/ui/avatar-chip";
 import {
   removeMemberAction,
   updateMemberRoleAction,
@@ -37,16 +38,19 @@ export function MemberRowItem({
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-[var(--ink)]">
-            {member.display_name || member.email}
-            {isSelf ? (
-              <span className="ml-2 text-xs font-normal text-[var(--muted)]">(you)</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <AvatarChip person={member} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-[var(--ink)]">
+              {member.display_name || member.email}
+              {isSelf ? (
+                <span className="ml-2 text-xs font-normal text-[var(--muted)]">(you)</span>
+              ) : null}
+            </p>
+            {member.display_name ? (
+              <p className="truncate text-xs text-[var(--muted)]">{member.email}</p>
             ) : null}
-          </p>
-          {member.display_name ? (
-            <p className="truncate text-xs text-[var(--muted)]">{member.email}</p>
-          ) : null}
+          </div>
         </div>
 
         {canManage ? (

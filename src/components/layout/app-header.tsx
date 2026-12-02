@@ -31,6 +31,12 @@ async function UserMenu() {
       <span className="hidden max-w-[16rem] truncate text-sm text-[var(--muted)] sm:inline">
         {label}
       </span>
+      <Link
+        href="/account"
+        className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
+      >
+        Account
+      </Link>
       <SignOutButton />
     </div>
   );
