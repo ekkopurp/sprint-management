@@ -13,7 +13,7 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
 | View role: read-only (no drag, no Start, no create) | Same page |
 
-Existing nav (Overview / Backlog / Board / Epics / Settings) and product branding stay as they are. The classic ticket table still appears when you filter to **archived** tickets.
+Existing nav (Overview / Backlog / Board / Epics / Settings) and product branding stay as they are. The classic ticket table still appears when you filter to **archived** tickets. Authenticated pages use the **full window width** with only a small side padding (no centered narrow column).
 
 ### Who can do what
 
