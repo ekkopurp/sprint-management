@@ -140,7 +140,7 @@ export type EpicTicket = {
   points: number | null;
   stage_id: string;
   sprint_id: string | null;
-  assignee_id: string | null;
+  assignee_ids: string[];
 };
 
 export type TagOption = { id: string; name: string };
@@ -157,7 +157,8 @@ export type BacklogTicket = {
   stage_id: string;
   sprint_id: string | null;
   epic_id: string | null;
-  assignee_id: string | null;
+  /** Every assigned member (optional — empty means unassigned). */
+  assignee_ids: string[];
   reporter_id: string | null;
   /** Board / backlog list order within a sprint (or the general backlog). */
   position: number;
@@ -210,7 +211,7 @@ export type BoardTicket = {
   points: number | null;
   stage_id: string;
   sprint_id: string | null;
-  assignee_id: string | null;
+  assignee_ids: string[];
   epic_id: string | null;
 };
 

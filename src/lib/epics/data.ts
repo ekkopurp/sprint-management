@@ -79,6 +79,18 @@ export async function epicTotals(
   return totals;
 }
 
+type EpicTicketQueryRow = Omit<EpicTicket, "assignee_ids"> & {
+  ticket_assignees: { user_id: string }[] | null;
+};
+
+function toEpicTicket(row: EpicTicketQueryRow): EpicTicket {
+  const { ticket_assignees, ...rest } = row;
+  return {
+    ...rest,
+    assignee_ids: (ticket_assignees ?? []).map((a) => a.user_id),
+  };
+}
+
 /** Open (not archived) tickets of one epic, by ticket number. */
 export async function listEpicTickets(
   workspaceId: string,
@@ -87,15 +99,17 @@ export async function listEpicTickets(
   const supabase = await createClient();
   const { data } = await supabase
     .from("tickets")
-    .select("id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, assignee_id")
+    .select(
+      "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, ticket_assignees(user_id)",
+    )
     .eq("workspace_id", workspaceId)
     .eq("epic_id", epicId)
     .is("archived_at", null)
     .order("number", { ascending: true })
     .limit(EPIC_TICKET_LIMIT + 1);
-  const rows = (data ?? []) as EpicTicket[];
+  const rows = (data ?? []) as unknown as EpicTicketQueryRow[];
   return {
-    tickets: rows.slice(0, EPIC_TICKET_LIMIT),
+    tickets: rows.slice(0, EPIC_TICKET_LIMIT).map(toEpicTicket),
     truncated: rows.length > EPIC_TICKET_LIMIT,
   };
 }

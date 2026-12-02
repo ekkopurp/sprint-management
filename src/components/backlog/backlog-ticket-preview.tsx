@@ -57,13 +57,15 @@ export function AssigneeChips({ assignees }: { assignees: MemberRow[] }) {
   );
 }
 
-/** Resolve every assignee chip for a ticket (v1: one `assignee_id`, shown as a list). */
+/** Resolve every assignee chip for a ticket (order follows `assignee_ids`). */
 export function assigneesForTicket(
-  ticket: Pick<BacklogTicket, "assignee_id">,
+  ticket: Pick<BacklogTicket, "assignee_ids">,
   members: readonly MemberRow[],
 ): MemberRow[] {
-  if (!ticket.assignee_id) return [];
-  return members.filter((m) => m.user_id === ticket.assignee_id);
+  const byId = new Map(members.map((m) => [m.user_id, m]));
+  return ticket.assignee_ids
+    .map((id) => byId.get(id))
+    .filter((m): m is MemberRow => Boolean(m));
 }
 
 export function BacklogTicketPreview({

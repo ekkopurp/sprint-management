@@ -91,6 +91,63 @@ async function syncTicketTags(
   return null;
 }
 
+/** Makes the ticket's assignees exactly `userIds` (empty = unassigned). */
+async function syncTicketAssignees(
+  guard: Editor,
+  ticketId: string,
+  userIds: string[],
+): Promise<string | null> {
+  const { supabase, workspace } = guard;
+
+  // Only workspace members may be assigned.
+  if (userIds.length) {
+    const { data: members, error: membersError } = await supabase
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", workspace.id)
+      .in("user_id", userIds);
+    if (membersError) return friendlyError(membersError.message);
+    const allowed = new Set((members ?? []).map((m) => m.user_id as string));
+    if (userIds.some((id) => !allowed.has(id))) {
+      return "Every assignee must be a member of this workspace.";
+    }
+  }
+
+  const { data: current, error: currentError } = await supabase
+    .from("ticket_assignees")
+    .select("user_id")
+    .eq("ticket_id", ticketId);
+  if (currentError) return friendlyError(currentError.message);
+
+  const currentIds = new Set((current ?? []).map((row) => row.user_id as string));
+  const wanted = [...new Set(userIds)];
+  const toAdd = wanted.filter((id) => !currentIds.has(id));
+  const toRemove = [...currentIds].filter((id) => !wanted.includes(id));
+
+  if (toAdd.length) {
+    const { error } = await supabase
+      .from("ticket_assignees")
+      .insert(toAdd.map((user_id) => ({ ticket_id: ticketId, user_id })));
+    if (error) return friendlyError(error.message);
+  }
+  if (toRemove.length) {
+    const { error } = await supabase
+      .from("ticket_assignees")
+      .delete()
+      .eq("ticket_id", ticketId)
+      .in("user_id", toRemove);
+    if (error) return friendlyError(error.message);
+  }
+  return null;
+}
+
+function formGetters(formData: FormData) {
+  return {
+    get: (key: string) => str(formData, key),
+    getAll: (key: string) => formData.getAll(key).map(String),
+  };
+}
+
 export async function createTicketAction(
   _prev: ActionState,
   formData: FormData,
@@ -98,9 +155,10 @@ export async function createTicketAction(
   const guard = await requireTicketEditor(str(formData, "workspace_slug"));
   if ("error" in guard) return { error: guard.error };
 
-  const parsed = parseTicketInput((key) => str(formData, key));
+  const { get, getAll } = formGetters(formData);
+  const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagNames, ...fields } = parsed.value;
+  const { tagNames, assignee_ids, ...fields } = parsed.value;
 
   // New tickets start in the first board stage (To Do by default).
   const { data: stage } = await guard.supabase
@@ -116,6 +174,7 @@ export async function createTicketAction(
     .from("tickets")
     .insert({
       ...fields,
+      assignee_id: null,
       workspace_id: guard.workspace.id,
       stage_id: stage.id,
       reporter_id: guard.user.id,
@@ -125,10 +184,17 @@ export async function createTicketAction(
   if (error) return { error: friendlyError(error.message) };
 
   const tagError = await syncTicketTags(guard, ticket.id as string, tagNames);
+  const assigneeError = await syncTicketAssignees(
+    guard,
+    ticket.id as string,
+    assignee_ids,
+  );
   refresh(guard.workspace.slug);
-  if (tagError) {
+  if (tagError || assigneeError) {
     return {
-      error: `Ticket #${ticket.number} was created, but its tags could not be saved: ${tagError}`,
+      error: `Ticket #${ticket.number} was created, but ${
+        tagError ? `tags: ${tagError}` : `assignees: ${assigneeError}`
+      }`,
     };
   }
   return { success: `Created ticket #${ticket.number}: ${fields.title}` };
@@ -144,13 +210,14 @@ export async function updateTicketAction(
   const ticketId = str(formData, "ticket_id");
   if (!isUuid(ticketId)) return { error: "That ticket was not found." };
 
-  const parsed = parseTicketInput((key) => str(formData, key));
+  const { get, getAll } = formGetters(formData);
+  const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagNames, ...fields } = parsed.value;
+  const { tagNames, assignee_ids, ...fields } = parsed.value;
 
   const { data, error } = await guard.supabase
     .from("tickets")
-    .update(fields)
+    .update({ ...fields, assignee_id: null })
     .eq("id", ticketId)
     .eq("workspace_id", guard.workspace.id)
     .select("id, number");
@@ -158,8 +225,12 @@ export async function updateTicketAction(
   if (!data?.length) return { error: "That ticket was not found, or you cannot change it." };
 
   const tagError = await syncTicketTags(guard, ticketId, tagNames);
+  const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
   refresh(guard.workspace.slug);
   if (tagError) return { error: `Saved, but the tags could not be updated: ${tagError}` };
+  if (assigneeError) {
+    return { error: `Saved, but the assignees could not be updated: ${assigneeError}` };
+  }
   return { success: "Ticket saved." };
 }
 

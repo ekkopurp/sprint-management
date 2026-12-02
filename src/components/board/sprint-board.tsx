@@ -153,7 +153,9 @@ export function SprintBoard({
                       ticket={ticket}
                       stages={stages}
                       sprints={sprints}
-                      assigneeName={ticket.assignee_id ? (assigneeNames[ticket.assignee_id] ?? null) : null}
+                      assigneeNames={ticket.assignee_ids
+                        .map((id) => assigneeNames[id])
+                        .filter((name): name is string => Boolean(name))}
                       epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
                       dragging={draggingId === ticket.id}
                       draggable={canChangeStage}

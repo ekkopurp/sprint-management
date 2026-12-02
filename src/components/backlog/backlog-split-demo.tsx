@@ -1,7 +1,10 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { BacklogTicketPreview } from "@/components/backlog/backlog-ticket-preview";
+import {
+  assigneesForTicket,
+  BacklogTicketPreview,
+} from "@/components/backlog/backlog-ticket-preview";
 import { secondaryButtonClass } from "@/components/ui/styles";
 import {
   applyBacklogMove,
@@ -83,7 +86,7 @@ function seedTicket(opts: {
   number: number;
   title: string;
   sprint_id: string | null;
-  assignee_id?: string | null;
+  assignee_ids?: string[];
   ticket_type?: TicketType;
   priority?: TicketPriority;
   tag_ids?: string[];
@@ -100,7 +103,7 @@ function seedTicket(opts: {
     stage_id: "st-todo",
     sprint_id: opts.sprint_id,
     epic_id: null,
-    assignee_id: opts.assignee_id ?? null,
+    assignee_ids: opts.assignee_ids ?? [],
     reporter_id: "u-erin",
     position: opts.number * 1024,
     archived_at: null,
@@ -116,8 +119,8 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12985,
     title: "Persist selected rows when adding new filters to table",
     sprint_id: null,
-    // Primary assignee; demo also shows a second chip (see DEMO_EXTRA_ASSIGNEES).
-    assignee_id: "u-me",
+    // Real multi-assignee fixture (mirrors ticket_assignees storage).
+    assignee_ids: ["u-me", "u-erin"],
     ticket_type: "story",
     priority: "high",
     tag_ids: ["tag-frontend", "tag-wgi"],
@@ -127,7 +130,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12980,
     title: "Fix empty state on workspace switcher",
     sprint_id: null,
-    assignee_id: "u-erin",
+    assignee_ids: ["u-erin"],
     ticket_type: "bug",
     priority: "medium",
     tag_ids: ["tag-frontend"],
@@ -137,7 +140,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12970,
     title: "Document invite expiry cron for ops",
     sprint_id: null,
-    assignee_id: null,
+    assignee_ids: [],
     ticket_type: "task",
     priority: "low",
     tag_ids: ["tag-ops"],
@@ -147,7 +150,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12801,
     title: "Code freeze checklist for Giving Tuesday",
     sprint_id: "sp-freeze",
-    assignee_id: "u-erin",
+    assignee_ids: ["u-erin"],
     ticket_type: "task",
     priority: "high",
     tag_ids: ["tag-freeze", "tag-ops"],
@@ -157,7 +160,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12790,
     title: "Lock deploy pipeline during freeze window",
     sprint_id: "sp-freeze",
-    assignee_id: "u-lu",
+    assignee_ids: ["u-lu"],
     ticket_type: "bug",
     priority: "medium",
     tag_ids: ["tag-freeze"],
@@ -167,17 +170,12 @@ const SEED_TICKETS: BacklogTicket[] = [
     number: 12600,
     title: "Board WIP indicator polish",
     sprint_id: "sp-next",
-    assignee_id: "u-erin",
+    assignee_ids: ["u-erin"],
     ticket_type: "story",
     priority: "low",
     tag_ids: ["tag-frontend"],
   }),
 ];
-
-/** Fixture-only: extra assignee chips so the preview can show more than one person. */
-const DEMO_EXTRA_ASSIGNEES: Record<string, string[]> = {
-  t1: ["u-erin"],
-};
 
 /**
  * Local fixture of the split Backlog (no Supabase). For Try Live / recordings when
@@ -318,7 +316,7 @@ function DemoSplitBoard({
               <BacklogTicketPreview
                 workspaceSlug="demo"
                 ticket={ticketRow}
-                assignees={demoAssignees(ticketRow, members)}
+                assignees={assigneesForTicket(ticketRow, members)}
                 tags={tags}
                 dragging={draggingId === ticketRow.id}
                 draggable={canEdit}
@@ -415,7 +413,7 @@ function DemoSplitBoard({
                         <BacklogTicketPreview
                           workspaceSlug="demo"
                           ticket={ticketRow}
-                          assignees={demoAssignees(ticketRow, members)}
+                          assignees={assigneesForTicket(ticketRow, members)}
                           tags={tags}
                           dragging={draggingId === ticketRow.id}
                           draggable={canEdit}
@@ -447,20 +445,4 @@ function DemoSplitBoard({
 
 function DropLine() {
   return <li aria-hidden className="h-1 rounded bg-[var(--accent)]" />;
-}
-
-function demoAssignees(ticket: BacklogTicket, members: MemberRow[]): MemberRow[] {
-  const ids = [
-    ...(ticket.assignee_id ? [ticket.assignee_id] : []),
-    ...(DEMO_EXTRA_ASSIGNEES[ticket.id] ?? []),
-  ];
-  const seen = new Set<string>();
-  const out: MemberRow[] = [];
-  for (const id of ids) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const member = members.find((m) => m.user_id === id);
-    if (member) out.push(member);
-  }
-  return out;
 }

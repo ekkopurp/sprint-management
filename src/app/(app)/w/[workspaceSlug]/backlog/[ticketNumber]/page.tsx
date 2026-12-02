@@ -69,7 +69,9 @@ async function Ticket({
     .map((id) => tags.find((t) => t.id === id)?.name)
     .filter((name): name is string => Boolean(name));
 
-  const assignee = members.find((m) => m.user_id === ticket.assignee_id);
+  const assignees = ticket.assignee_ids
+    .map((id) => members.find((m) => m.user_id === id))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
   const reporter = members.find((m) => m.user_id === ticket.reporter_id);
   const sprint = sprints.find((s) => s.id === ticket.sprint_id);
   const epic = epics.find((e) => e.id === ticket.epic_id);
@@ -160,9 +162,11 @@ async function Ticket({
               <dd className="mt-1"><SizeBadge size={ticket.size} /></dd>
             </div>
             <div>
-              <dt className="text-xs text-[var(--muted)]">Assignee</dt>
+              <dt className="text-xs text-[var(--muted)]">Assignees</dt>
               <dd className="mt-1 text-[var(--ink)]">
-                {assignee ? memberLabel(assignee) : "Unassigned"}
+                {assignees.length
+                  ? assignees.map((a) => memberLabel(a)).join(", ")
+                  : "Unassigned"}
               </dd>
             </div>
             <div>

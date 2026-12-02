@@ -12,7 +12,7 @@ export function TicketCard({
   ticket,
   stages,
   sprints,
-  assigneeName,
+  assigneeNames,
   epic,
   dragging,
   draggable,
@@ -26,7 +26,7 @@ export function TicketCard({
   ticket: BoardTicket;
   stages: StageRow[];
   sprints: SprintOption[];
-  assigneeName: string | null;
+  assigneeNames: string[];
   epic: BoardEpic | null;
   dragging: boolean;
   draggable: boolean;
@@ -68,7 +68,9 @@ export function TicketCard({
         </div>
       ) : null}
       <p className="mt-2 truncate text-xs text-[var(--muted)]">
-        {assigneeName ? `Assigned to ${assigneeName}` : "Unassigned"}
+        {assigneeNames.length
+          ? `Assigned to ${assigneeNames.join(", ")}`
+          : "Unassigned"}
       </p>
 
       {canChangeStage || canMoveSprint ? (

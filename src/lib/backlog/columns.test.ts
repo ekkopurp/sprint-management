@@ -24,7 +24,7 @@ function ticket(
     stage_id: "st1",
     sprint_id,
     epic_id: null,
-    assignee_id: null,
+    assignee_ids: [],
     reporter_id: null,
     archived_at: null,
     created_at: "2026-12-01T00:00:00Z",

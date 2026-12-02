@@ -20,7 +20,8 @@ export type TicketInput = {
   size: TicketSize | null;
   sprint_id: string | null;
   epic_id: string | null;
-  assignee_id: string | null;
+  /** Zero or more workspace members. Empty = unassigned (allowed in sprints). */
+  assignee_ids: string[];
   tagNames: string[];
 };
 
@@ -38,8 +39,31 @@ function optionalUuid(
   return { ok: true, value };
 }
 
-/** Validates the create/edit ticket form. `get` reads one form field as a string. */
-export function parseTicketInput(get: (key: string) => string): TicketInputResult {
+/** Unique valid UUIDs from multi-select (assignee checkboxes). Empty is OK. */
+export function parseAssigneeIds(
+  raw: readonly string[],
+): { ok: true; ids: string[] } | { ok: false; error: string } {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    const id = value.trim();
+    if (!id) continue;
+    if (!isUuid(id)) return { ok: false, error: "Choose a valid assignee." };
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return { ok: true, ids };
+}
+
+/**
+ * Validates the create/edit ticket form.
+ * `get` reads one field; `getAll` reads multi-value fields (assignee_ids).
+ */
+export function parseTicketInput(
+  get: (key: string) => string,
+  getAll: (key: string) => string[] = () => [],
+): TicketInputResult {
   const title = get("title").trim().replace(/\s+/g, " ");
   if (!title) return { ok: false, error: "Give the ticket a title." };
   if (title.length > TITLE_MAX) {
@@ -73,8 +97,16 @@ export function parseTicketInput(get: (key: string) => string): TicketInputResul
   if (!sprint.ok) return sprint;
   const epic = optionalUuid(get("epic_id"), "epic");
   if (!epic.ok) return epic;
-  const assignee = optionalUuid(get("assignee_id"), "assignee");
-  if (!assignee.ok) return assignee;
+
+  // Prefer multi-select assignee_ids; fall back to legacy single assignee_id.
+  const multi = parseAssigneeIds(getAll("assignee_ids"));
+  if (!multi.ok) return multi;
+  let assignee_ids = multi.ids;
+  if (!assignee_ids.length) {
+    const legacy = optionalUuid(get("assignee_id"), "assignee");
+    if (!legacy.ok) return legacy;
+    if (legacy.value) assignee_ids = [legacy.value];
+  }
 
   const tags = parseTagNames(get("tags"));
   if (!tags.ok) return tags;
@@ -89,7 +121,7 @@ export function parseTicketInput(get: (key: string) => string): TicketInputResul
       size: sizeRaw ? (sizeRaw as TicketSize) : null,
       sprint_id: sprint.value,
       epic_id: epic.value,
-      assignee_id: assignee.value,
+      assignee_ids,
       tagNames: tags.names,
     },
   };

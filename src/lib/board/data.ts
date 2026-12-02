@@ -12,7 +12,7 @@ export const BACKLOG_CANDIDATE_LIMIT = 100;
 
 const SPRINT_COLUMNS = "id, name, goal, status, starts_on, ends_on, created_at";
 const BOARD_COLUMNS =
-  "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, assignee_id, epic_id";
+  "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, ticket_assignees(user_id)";
 
 /** Every non-archived sprint: active first, then planned, then completed (newest first). */
 export async function listSprintRecords(workspaceId: string): Promise<SprintRecord[]> {
@@ -42,6 +42,18 @@ export async function getSprintRecord(
   return (data as SprintRecord | null) ?? null;
 }
 
+type BoardQueryRow = Omit<BoardTicket, "assignee_ids"> & {
+  ticket_assignees: { user_id: string }[] | null;
+};
+
+function toBoardTicket(row: BoardQueryRow): BoardTicket {
+  const { ticket_assignees, ...rest } = row;
+  return {
+    ...rest,
+    assignee_ids: (ticket_assignees ?? []).map((a) => a.user_id),
+  };
+}
+
 /** Open (not archived) tickets of one sprint in board order: position, then ticket number. */
 export async function listBoardTickets(
   workspaceId: string,
@@ -57,9 +69,9 @@ export async function listBoardTickets(
     .order("position", { ascending: true })
     .order("number", { ascending: true })
     .limit(BOARD_TICKET_LIMIT + 1);
-  const rows = (data ?? []) as BoardTicket[];
+  const rows = (data ?? []) as unknown as BoardQueryRow[];
   return {
-    tickets: rows.slice(0, BOARD_TICKET_LIMIT),
+    tickets: rows.slice(0, BOARD_TICKET_LIMIT).map(toBoardTicket),
     truncated: rows.length > BOARD_TICKET_LIMIT,
   };
 }
