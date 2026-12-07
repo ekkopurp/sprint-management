@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { FormMessage } from "@/components/ui/form-message";
-import { inputClass, primaryButtonClass } from "@/components/ui/styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
@@ -25,6 +25,11 @@ type Props = {
   epics: EpicOption[];
   ticket?: BacklogTicket;
   tagNames?: string;
+  /** Modal create flow: Save and Close / Save and Add Another. */
+  variant?: "page" | "modal";
+  onRequestClose?: () => void;
+  /** Disambiguate field ids when multiple forms can mount. */
+  formIdPrefix?: string;
 };
 
 const labelClass = "text-sm font-medium text-[var(--ink)]";
@@ -37,18 +42,28 @@ export function TicketForm({
   epics,
   ticket,
   tagNames = "",
+  variant = "page",
+  onRequestClose,
+  formIdPrefix,
 }: Props) {
   const [state, action, pending] = useActionState(
     mode === "create" ? createTicketAction : updateTicketAction,
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const id = (name: string) => `ticket-${mode}-${name}`;
+  const saveModeRef = useRef<"close" | "another">("close");
+  const prefix = formIdPrefix ?? `ticket-${mode}`;
+  const id = (name: string) => `${prefix}-${name}`;
 
-  // Keep what was typed when something goes wrong; clear the form only after a new ticket is saved.
+  // Keep what was typed when something goes wrong; clear / close only after a successful create.
   useEffect(() => {
-    if (mode === "create" && state?.success) formRef.current?.reset();
-  }, [mode, state]);
+    if (mode !== "create" || !state?.success) return;
+    if (variant === "modal" && saveModeRef.current === "close") {
+      onRequestClose?.();
+      return;
+    }
+    formRef.current?.reset();
+  }, [mode, state, variant, onRequestClose]);
 
   // Archived epics cannot be picked, except the one this ticket already has (kept as is).
   const epicChoices = epics.filter((e) => !e.archived || e.id === ticket?.epic_id);
@@ -239,15 +254,40 @@ export function TicketForm({
       </div>
 
       <FormMessage state={state} />
-      <div>
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending
-            ? "Saving…"
-            : mode === "create"
-              ? "Create ticket"
-              : "Save changes"}
-        </button>
-      </div>
+      {mode === "create" && variant === "modal" ? (
+        <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+          <button
+            type="submit"
+            disabled={pending}
+            className={primaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "close";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Close"}
+          </button>
+          <button
+            type="submit"
+            disabled={pending}
+            className={secondaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "another";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Add Another"}
+          </button>
+        </div>
+      ) : (
+        <div>
+          <button type="submit" disabled={pending} className={primaryButtonClass}>
+            {pending
+              ? "Saving…"
+              : mode === "create"
+                ? "Create ticket"
+                : "Save changes"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

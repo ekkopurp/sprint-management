@@ -2,8 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  WorkspaceCreateMenu,
+  type WorkspaceCreateProps,
+} from "@/components/layout/workspace-create-menu";
 
-export function WorkspaceNav({ slug }: { slug: string }) {
+export function WorkspaceNav({
+  slug,
+  canCreate = false,
+  createProps,
+}: {
+  slug: string;
+  canCreate?: boolean;
+  createProps?: WorkspaceCreateProps;
+}) {
   const pathname = usePathname();
   const base = `/w/${slug}`;
   const items = [
@@ -31,24 +43,35 @@ export function WorkspaceNav({ slug }: { slug: string }) {
   ];
 
   return (
-    <nav aria-label="Workspace" className="flex gap-1 border-b border-[var(--border)]">
-      {items.map((item) => {
-        const active = item.match(pathname);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm ${
-              active
-                ? "border-[var(--accent)] font-medium text-[var(--ink)]"
-                : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"
-            }`}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="flex items-end gap-2 border-b border-[var(--border)]">
+      <nav aria-label="Workspace" className="flex min-w-0 flex-1 gap-1">
+        {items.map((item) => {
+          const active = item.match(pathname);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm ${
+                active
+                  ? "border-[var(--accent)] font-medium text-[var(--ink)]"
+                  : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+      {canCreate && createProps ? (
+        <div className="pb-1.5">
+          <WorkspaceCreateMenu
+            workspaceSlug={slug}
+            canCreate={canCreate}
+            createProps={createProps}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }

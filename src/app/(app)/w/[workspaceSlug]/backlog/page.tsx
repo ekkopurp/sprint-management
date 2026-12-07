@@ -1,15 +1,11 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BacklogSplitBoard } from "@/components/backlog/backlog-split-board";
-import { PlanningPanel } from "@/components/backlog/planning-panel";
-import { TicketFiltersForm } from "@/components/backlog/ticket-filters";
-import { TicketForm } from "@/components/backlog/ticket-form";
+import { CompactFilters } from "@/components/backlog/compact-filters";
 import { TicketTable } from "@/components/backlog/ticket-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
-import { cardClass } from "@/components/ui/styles";
 import { canEditTickets } from "@/lib/rbac";
 import { ASSIGNEES_UNAVAILABLE_NOTICE } from "@/lib/tickets/assignees";
 import {
@@ -86,10 +82,10 @@ async function Backlog({
     );
     const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
     return (
-      <main className="flex flex-col gap-6">
-        <BacklogHeader workspaceName={workspace.name} />
+      <main className="flex flex-col gap-3">
+        <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} archived />
         {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
-        <FiltersCard
+        <CompactFilters
           basePath={basePath}
           filters={filters}
           members={members}
@@ -134,65 +130,19 @@ async function Backlog({
   );
 
   return (
-    <main className="flex flex-col gap-6">
-      <BacklogHeader workspaceName={workspace.name} />
+    <main className="flex flex-col gap-3">
+      <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} />
       {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
 
-      {canEdit ? (
-        <section className={cardClass} aria-labelledby="new-ticket-heading">
-          <details open>
-            <summary
-              id="new-ticket-heading"
-              className="cursor-pointer text-base font-medium text-[var(--ink)]"
-            >
-              New ticket
-            </summary>
-            <div className="mt-4">
-              <TicketForm
-                mode="create"
-                workspaceSlug={workspace.slug}
-                members={members}
-                sprints={sprints.filter((s) => s.status === "planned" || s.status === "active")}
-                epics={epics}
-              />
-            </div>
-          </details>
-        </section>
-      ) : (
+      {!canEdit ? (
         <p className="rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--muted)]">
           {workspace.archived_at
             ? "This workspace is archived, so the backlog is read-only."
             : "You have view access: you can read tickets and comment on them, but not change them."}
         </p>
-      )}
-
-      {canEdit ? (
-        <section className={cardClass} aria-labelledby="planning-heading">
-          <details>
-            <summary
-              id="planning-heading"
-              className="cursor-pointer text-base font-medium text-[var(--ink)]"
-            >
-              New upcoming sprint
-            </summary>
-            <p className="mb-4 mt-2 text-sm text-[var(--muted)]">
-              Creates a planned sprint on the right. Press <strong>Start</strong> when the team is
-              ready — it moves to the{" "}
-              <Link href={`/w/${workspace.slug}/board`} className="underline">
-                Board
-              </Link>
-              . Active sprints and epics live under Board and{" "}
-              <Link href={`/w/${workspace.slug}/epics`} className="underline">
-                Epics
-              </Link>
-              .
-            </p>
-            <PlanningPanel workspaceSlug={workspace.slug} />
-          </details>
-        </section>
       ) : null}
 
-      <FiltersCard
+      <CompactFilters
         basePath={basePath}
         filters={filters}
         members={members}
@@ -225,15 +175,26 @@ async function Backlog({
   );
 }
 
-function BacklogHeader({ workspaceName }: { workspaceName: string }) {
+function BacklogHeader({
+  workspaceName,
+  canEdit,
+  archived = false,
+}: {
+  workspaceName: string;
+  canEdit: boolean;
+  archived?: boolean;
+}) {
   return (
     <div>
       <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
         Backlog - {workspaceName}
       </h1>
-      <p className="mt-1 text-sm text-[var(--muted)]">
-        Left: tickets not in a sprint. Right: upcoming (planned) sprints — newest created on top.
-        Start a sprint to move it to the Board.
+      <p className="mt-0.5 text-sm text-[var(--muted)]">
+        {archived
+          ? "Archived tickets."
+          : canEdit
+            ? "Left: not in a sprint. Right: upcoming sprints. Use + in the tab bar to create."
+            : "Left: not in a sprint. Right: upcoming sprints."}
       </p>
     </div>
   );
@@ -247,44 +208,5 @@ function AssigneesUnavailableNotice() {
     >
       {ASSIGNEES_UNAVAILABLE_NOTICE}
     </p>
-  );
-}
-
-function FiltersCard({
-  basePath,
-  filters,
-  members,
-  sprints,
-  epics,
-  tags,
-}: {
-  basePath: string;
-  filters: ReturnType<typeof parseTicketFilters>;
-  members: Awaited<ReturnType<typeof listWorkspaceMembers>>;
-  sprints: Awaited<ReturnType<typeof listSprints>>;
-  epics: Awaited<ReturnType<typeof listEpicOptions>>;
-  tags: Awaited<ReturnType<typeof listWorkspaceTags>>;
-}) {
-  return (
-    <section className={cardClass} aria-labelledby="filters-heading">
-      <details>
-        <summary
-          id="filters-heading"
-          className="cursor-pointer text-base font-medium text-[var(--ink)]"
-        >
-          Filter and sort
-        </summary>
-        <div className="mt-3">
-          <TicketFiltersForm
-            basePath={basePath}
-            filters={filters}
-            members={members}
-            sprints={sprints}
-            epics={epics}
-            tags={tags}
-          />
-        </div>
-      </details>
-    </section>
   );
 }

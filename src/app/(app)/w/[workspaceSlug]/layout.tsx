@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
 import { PageLoading } from "@/components/ui/page-loading";
-import { getWorkspaceAccess } from "@/lib/workspaces/data";
+import { canEditTickets } from "@/lib/rbac";
+import { listEpicOptions, listSprints } from "@/lib/tickets/data";
+import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
 
 export default function WorkspaceLayout({
   children,
@@ -30,9 +32,18 @@ async function WorkspaceGate({
   const workspace = await getWorkspaceAccess(workspaceSlug);
   if (!workspace) notFound();
 
+  const canCreate = canEditTickets(workspace.role) && !workspace.archived_at;
+  const createProps = canCreate
+    ? await loadCreateProps(workspace.id)
+    : undefined;
+
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <WorkspaceNav slug={workspace.slug} />
+    <div className="flex flex-1 flex-col gap-4">
+      <WorkspaceNav
+        slug={workspace.slug}
+        canCreate={canCreate}
+        createProps={createProps}
+      />
       {workspace.archived_at ? (
         <p
           role="status"
@@ -47,4 +58,17 @@ async function WorkspaceGate({
       {children}
     </div>
   );
+}
+
+async function loadCreateProps(workspaceId: string) {
+  const [members, sprints, epics] = await Promise.all([
+    listWorkspaceMembers(workspaceId),
+    listSprints(workspaceId),
+    listEpicOptions(workspaceId),
+  ]);
+  return {
+    members,
+    sprints: sprints.filter((s) => s.status === "planned" || s.status === "active"),
+    epics,
+  };
 }

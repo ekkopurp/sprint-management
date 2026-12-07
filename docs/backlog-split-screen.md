@@ -8,12 +8,14 @@ Plain-language guide for Erin. Auth is still **email + password**.
 |---------|-------|
 | Split Backlog: left = tickets not in a sprint; right = upcoming (planned) sprints | `/w/<workspace>/backlog` |
 | Upcoming sprints stacked newest-created on top (empty sprints still shown) | Right column |
-| Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **New upcoming sprint** on Backlog, or Board sprint form |
+| Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **+** → Create sprint (or Board sprint form) |
 | **Start** on each upcoming sprint → status becomes active, sprint leaves Backlog and shows on Board | Sprint header |
 | Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
 | Page title `Backlog - {workspace name}`; previews show tags, type (top-right), priority color bar, **all** assignees (photo or initials) | Split view |
 | Tickets can have **many assignees** (optional — empty is fine, including in an active sprint) | Create / edit ticket, previews, board cards |
 | Profile photo upload; assignee chips use the photo when set, else initials | **Account** in the header → `/account` |
+| Split view near the top; **Filter and sort** is a slim control | Backlog page |
+| **+** on the Overview / Board / Backlog / Epics / Settings tab row → Create ticket / Create sprint modals (Save and Close / Save and Add Another) | Workspace tab bar (Admin / Edit only) |
 | View role: read-only (no drag, no Start, no create) | Same page |
 | Ticket click → description/comments modal | **Out of scope** (title still opens ticket page) |
 
@@ -114,15 +116,15 @@ Stop the server with Ctrl+C in Terminal.
 
 **A. Split layout**
 
-1. Open **Backlog**. You should see a vertical split: **Backlog (N)** on the left, **Upcoming sprints** on the right.
-2. Create an upcoming sprint named like `2/18/27 - 3/3/27` (optional dates). It appears on the right even with **0** tickets.
-3. Create a second upcoming sprint. The **newest** one is at the **top**.
+1. Open **Backlog**. The split view should sit near the top (no big create panels). **Filter and sort** is a slim button.
+2. Use **+** on the tab row → **Create sprint**, name like `2/18/27 - 3/3/27` (optional dates), then **Save and Close**. It appears on the right even with **0** tickets.
+3. Create a second upcoming sprint (**Save and Add Another** works too). The **newest** one is at the **top**.
 
 **B. Drag and drop (Admin / Edit)**
 
-1. Create a few tickets in the general backlog (or use existing ones).
+1. Use **+** → **Create ticket** (multi-assignee checkboxes) to add a few tickets, or use existing ones.
 2. Drag a ticket into an upcoming sprint; drag between sprints; drag back to the left backlog; reorder within a list.
-3. As **View**, confirm there is no drag, no Start, and no create forms.
+3. As **View**, confirm there is no drag, no Start, and no **+** create menu.
 
 **C. Start**
 
