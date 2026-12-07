@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
 import { cardClass } from "@/components/ui/styles";
 import { canEditTickets } from "@/lib/rbac";
+import { ASSIGNEES_UNAVAILABLE_NOTICE } from "@/lib/tickets/assignees";
 import {
   TICKET_LIST_LIMIT,
   listEpicOptions,
@@ -79,11 +80,15 @@ async function Backlog({
 
   // Archived tickets keep the classic table; the split view is for open planning.
   if (filters.archived) {
-    const { tickets, truncated } = await listTickets(workspace.id, filters);
+    const { tickets, truncated, assigneesUnavailable } = await listTickets(
+      workspace.id,
+      filters,
+    );
     const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
     return (
       <main className="flex flex-col gap-6">
         <BacklogHeader workspaceName={workspace.name} />
+        {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
         <FiltersCard
           basePath={basePath}
           filters={filters}
@@ -122,7 +127,7 @@ async function Backlog({
     );
   }
 
-  const { tickets, truncated } = await listPlanningTickets(
+  const { tickets, truncated, assigneesUnavailable } = await listPlanningTickets(
     workspace.id,
     filters,
     plannedSprints.map((s) => s.id),
@@ -131,6 +136,7 @@ async function Backlog({
   return (
     <main className="flex flex-col gap-6">
       <BacklogHeader workspaceName={workspace.name} />
+      {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
 
       {canEdit ? (
         <section className={cardClass} aria-labelledby="new-ticket-heading">
@@ -230,6 +236,17 @@ function BacklogHeader({ workspaceName }: { workspaceName: string }) {
         Start a sprint to move it to the Board.
       </p>
     </div>
+  );
+}
+
+function AssigneesUnavailableNotice() {
+  return (
+    <p
+      role="status"
+      className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+    >
+      {ASSIGNEES_UNAVAILABLE_NOTICE}
+    </p>
   );
 }
 

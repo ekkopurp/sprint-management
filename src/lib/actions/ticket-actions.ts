@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { friendlyError } from "@/lib/actions/errors";
 import { requireTicketEditor, str } from "@/lib/actions/guards";
 import { isUuid } from "@/lib/tickets/options";
+import {
+  ASSIGNEES_SAVE_WARNING,
+  isTicketAssigneesUnavailableError,
+} from "@/lib/tickets/assignees";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
 import type { ActionState } from "@/types/app";
 
@@ -117,7 +121,16 @@ async function syncTicketAssignees(
     .from("ticket_assignees")
     .select("user_id")
     .eq("ticket_id", ticketId);
-  if (currentError) return friendlyError(currentError.message);
+  if (currentError) {
+    // Empty assignee list needs no writes; missing table is fine for unassigned tickets.
+    if (!userIds.length && isTicketAssigneesUnavailableError(currentError.message)) {
+      return null;
+    }
+    if (isTicketAssigneesUnavailableError(currentError.message)) {
+      return ASSIGNEES_SAVE_WARNING;
+    }
+    return friendlyError(currentError.message);
+  }
 
   const currentIds = new Set((current ?? []).map((row) => row.user_id as string));
   const wanted = [...new Set(userIds)];
@@ -128,7 +141,11 @@ async function syncTicketAssignees(
     const { error } = await supabase
       .from("ticket_assignees")
       .insert(toAdd.map((user_id) => ({ ticket_id: ticketId, user_id })));
-    if (error) return friendlyError(error.message);
+    if (error) {
+      return isTicketAssigneesUnavailableError(error.message)
+        ? ASSIGNEES_SAVE_WARNING
+        : friendlyError(error.message);
+    }
   }
   if (toRemove.length) {
     const { error } = await supabase
@@ -136,7 +153,11 @@ async function syncTicketAssignees(
       .delete()
       .eq("ticket_id", ticketId)
       .in("user_id", toRemove);
-    if (error) return friendlyError(error.message);
+    if (error) {
+      return isTicketAssigneesUnavailableError(error.message)
+        ? ASSIGNEES_SAVE_WARNING
+        : friendlyError(error.message);
+    }
   }
   return null;
 }
@@ -190,11 +211,16 @@ export async function createTicketAction(
     assignee_ids,
   );
   refresh(guard.workspace.slug);
-  if (tagError || assigneeError) {
+  if (tagError) {
     return {
-      error: `Ticket #${ticket.number} was created, but ${
-        tagError ? `tags: ${tagError}` : `assignees: ${assigneeError}`
-      }`,
+      success: `Created ticket #${ticket.number}: ${fields.title}`,
+      warning: `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`,
+    };
+  }
+  if (assigneeError) {
+    return {
+      success: `Created ticket #${ticket.number}: ${fields.title}`,
+      warning: assigneeError,
     };
   }
   return { success: `Created ticket #${ticket.number}: ${fields.title}` };
@@ -227,9 +253,14 @@ export async function updateTicketAction(
   const tagError = await syncTicketTags(guard, ticketId, tagNames);
   const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
   refresh(guard.workspace.slug);
-  if (tagError) return { error: `Saved, but the tags could not be updated: ${tagError}` };
+  if (tagError) {
+    return {
+      success: "Ticket saved.",
+      warning: `Tags could not be updated: ${tagError}`,
+    };
+  }
   if (assigneeError) {
-    return { error: `Saved, but the assignees could not be updated: ${assigneeError}` };
+    return { success: "Ticket saved.", warning: assigneeError };
   }
   return { success: "Ticket saved." };
 }

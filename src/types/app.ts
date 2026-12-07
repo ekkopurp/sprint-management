@@ -102,6 +102,8 @@ export type InvitePreview = {
 export type ActionState = {
   error?: string;
   success?: string;
+  /** Non-blocking note (e.g. ticket saved but assignees could not be written). */
+  warning?: string;
   inviteLink?: string;
   inviteEmail?: string;
 } | null;

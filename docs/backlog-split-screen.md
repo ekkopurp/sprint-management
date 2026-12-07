@@ -31,23 +31,39 @@ Existing nav (Overview / Backlog / Board / Epics / Settings) and product brandin
 
 Phases 0–6 must already be applied. Run **all three** migrations below (order matters).
 
+If you see `Could not find the table 'public.ticket_assignees' in the schema cache`, the app still shows tickets in the backlog (no assignee chips) until this file is applied:
+
+**`supabase/migrations/20261206120000_ticket_assignees.sql`**
+
 1. Open your Supabase project → **SQL Editor** → **New query**.
-2. Get each SQL onto your clipboard. In Terminal, from the unzipped project folder, run each file, paste into the SQL Editor, and **Run**:
+2. In Terminal, from the unzipped project folder, copy each file, paste into the SQL Editor (Cmd+V), and click **Run**:
 
    ```bash
+   cd ~/Downloads/sprint-management-cursor-backlog-split-screen-1665
    pbcopy < supabase/migrations/20261205120000_backlog_split_screen.sql
-   # Paste → Run (move_backlog_ticket)
-
-   pbcopy < supabase/migrations/20261206120000_ticket_assignees.sql
-   # Paste → Run (ticket_assignees + backfill)
-
-   pbcopy < supabase/migrations/20261207120000_profile_avatars.sql
-   # Paste → Run (avatars storage bucket + policies)
    ```
 
-   Each should show **Success. No rows returned.** (storage policies may return notices).
+   Paste → **Run** (`move_backlog_ticket`).
 
-3. (Optional checks)
+   ```bash
+   pbcopy < supabase/migrations/20261206120000_ticket_assignees.sql
+   ```
+
+   Paste → **Run** (`ticket_assignees` table + backfill).
+
+   ```bash
+   pbcopy < supabase/migrations/20261207120000_profile_avatars.sql
+   ```
+
+   Paste → **Run** (`avatars` storage bucket + policies).
+
+3. Refresh PostgREST’s schema cache (required after creating `ticket_assignees`). New SQL Editor query → paste → **Run**:
+
+   ```sql
+   NOTIFY pgrst, 'reload schema';
+   ```
+
+4. (Optional checks) New query → **Run**:
 
    ```sql
    select proname from pg_proc where proname = 'move_backlog_ticket';
@@ -55,7 +71,7 @@ Phases 0–6 must already be applied. Run **all three** migrations below (order 
    select id, public from storage.buckets where id = 'avatars';
    ```
 
-All three scripts are safe to run more than once.
+All migration scripts are safe to run more than once. Tickets with zero assignees always stay visible on the left (general backlog).
 
 ## Step-by-step local test (ZIP — no git)
 
