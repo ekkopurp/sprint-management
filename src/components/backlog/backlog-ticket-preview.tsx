@@ -97,7 +97,7 @@ export function BacklogTicketPreview({
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {ticketTags.map((tag) => (
-          <TagChip key={tag.id} name={tag.name} />
+          <TagChip key={tag.id} name={tag.name} color={tag.color} />
         ))}
         <SizeBadge size={ticket.size} />
       </div>

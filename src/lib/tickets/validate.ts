@@ -6,7 +6,7 @@ import {
   isTicketType,
   isUuid,
 } from "@/lib/tickets/options";
-import { parseTagNames } from "@/lib/tickets/tags";
+import { parseTicketTags, type NewTagInput } from "@/lib/tickets/tags";
 
 export const TITLE_MAX = 200;
 export const DESCRIPTION_MAX = 20000;
@@ -22,7 +22,10 @@ export type TicketInput = {
   epic_id: string | null;
   /** Zero or more workspace members. Empty = unassigned (allowed in sprints). */
   assignee_ids: string[];
-  tagNames: string[];
+  /** Existing workspace tags selected on the ticket. */
+  tagIds: string[];
+  /** Brand-new tags to create (name + palette color) and link. */
+  newTags: NewTagInput[];
 };
 
 export type TicketInputResult =
@@ -58,7 +61,7 @@ export function parseAssigneeIds(
 
 /**
  * Validates the create/edit ticket form.
- * `get` reads one field; `getAll` reads multi-value fields (assignee_ids).
+ * `get` reads one field; `getAll` reads multi-value fields (assignee_ids, tag_ids, …).
  */
 export function parseTicketInput(
   get: (key: string) => string,
@@ -108,7 +111,7 @@ export function parseTicketInput(
     if (legacy.value) assignee_ids = [legacy.value];
   }
 
-  const tags = parseTagNames(get("tags"));
+  const tags = parseTicketTags(get, getAll);
   if (!tags.ok) return tags;
 
   return {
@@ -122,7 +125,8 @@ export function parseTicketInput(
       sprint_id: sprint.value,
       epic_id: epic.value,
       assignee_ids,
-      tagNames: tags.names,
+      tagIds: tags.tagIds,
+      newTags: tags.newTags,
     },
   };
 }

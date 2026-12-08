@@ -86,7 +86,7 @@ export function TicketTable({
                         </Link>
                       ) : null}
                       {ticketTags.map((tag) => (
-                        <TagChip key={tag.id} name={tag.name} />
+                        <TagChip key={tag.id} name={tag.name} color={tag.color} />
                       ))}
                     </div>
                   ) : null}

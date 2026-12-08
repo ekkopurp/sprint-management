@@ -8,6 +8,13 @@ import {
   ASSIGNEES_SAVE_WARNING,
   isTicketAssigneesUnavailableError,
 } from "@/lib/tickets/assignees";
+import {
+  TAGS_SAVE_WARNING,
+  isTagColor,
+  isTagsUnavailableError,
+  nextTagColor,
+  type NewTagInput,
+} from "@/lib/tickets/tags";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
 import type { ActionState } from "@/types/app";
 
@@ -21,50 +28,69 @@ function refresh(slug: string) {
 }
 
 /**
- * Makes the ticket's tags exactly `names`: creates missing tags (case-insensitive match
- * on the workspace's existing tags), links new ones first, then unlinks removed ones.
+ * Makes the ticket's tags exactly the selected ids + newly created name/color tags.
+ * Creates missing tags (case-insensitive name match), links, then unlinks removed ones.
  */
 async function syncTicketTags(
   guard: Editor,
   ticketId: string,
-  names: string[],
+  tagIds: string[],
+  newTags: NewTagInput[],
 ): Promise<string | null> {
   const { supabase, workspace } = guard;
 
   const { data: existing, error: tagsError } = await supabase
     .from("tags")
-    .select("id, name")
+    .select("id, name, color")
     .eq("workspace_id", workspace.id);
-  if (tagsError) return friendlyError(tagsError.message);
+  if (tagsError) {
+    return isTagsUnavailableError(tagsError.message)
+      ? TAGS_SAVE_WARNING
+      : friendlyError(tagsError.message);
+  }
 
+  const byId = new Map((existing ?? []).map((t) => [t.id as string, t]));
   const byName = new Map(
     (existing ?? []).map((t) => [String(t.name).toLowerCase(), t.id as string]),
   );
 
   const wantedIds: string[] = [];
-  for (const name of names) {
-    let id = byName.get(name.toLowerCase());
+  const seen = new Set<string>();
+
+  for (const id of tagIds) {
+    if (!byId.has(id)) return "Choose a tag from this workspace.";
+    if (seen.has(id)) continue;
+    seen.add(id);
+    wantedIds.push(id);
+  }
+
+  for (const [index, draft] of newTags.entries()) {
+    let id = byName.get(draft.name.toLowerCase());
     if (!id) {
+      const color = isTagColor(draft.color) ? draft.color : nextTagColor(index);
       const { data: created, error } = await supabase
         .from("tags")
-        .insert({ workspace_id: workspace.id, name })
+        .insert({ workspace_id: workspace.id, name: draft.name, color })
         .select("id")
         .single();
       if (error) {
+        if (isTagsUnavailableError(error.message)) return TAGS_SAVE_WARNING;
         // Someone created the same tag a moment ago: read it back.
         const { data: again } = await supabase
           .from("tags")
           .select("id")
           .eq("workspace_id", workspace.id)
-          .ilike("name", name.replace(/[\\%_]/g, "\\$&"))
+          .ilike("name", draft.name.replace(/[\\%_]/g, "\\$&"))
           .maybeSingle();
         if (!again) return friendlyError(error.message);
         id = again.id as string;
       } else {
         id = created.id as string;
       }
-      byName.set(name.toLowerCase(), id);
+      byName.set(draft.name.toLowerCase(), id);
     }
+    if (seen.has(id)) continue;
+    seen.add(id);
     wantedIds.push(id);
   }
 
@@ -72,7 +98,11 @@ async function syncTicketTags(
     .from("ticket_tags")
     .select("tag_id")
     .eq("ticket_id", ticketId);
-  if (currentError) return friendlyError(currentError.message);
+  if (currentError) {
+    return isTagsUnavailableError(currentError.message)
+      ? TAGS_SAVE_WARNING
+      : friendlyError(currentError.message);
+  }
 
   const currentIds = new Set((current ?? []).map((row) => row.tag_id as string));
   const toAdd = wantedIds.filter((id) => !currentIds.has(id));
@@ -82,7 +112,11 @@ async function syncTicketTags(
     const { error } = await supabase
       .from("ticket_tags")
       .insert(toAdd.map((tag_id) => ({ ticket_id: ticketId, tag_id })));
-    if (error) return friendlyError(error.message);
+    if (error) {
+      return isTagsUnavailableError(error.message)
+        ? TAGS_SAVE_WARNING
+        : friendlyError(error.message);
+    }
   }
   if (toRemove.length) {
     const { error } = await supabase
@@ -90,7 +124,11 @@ async function syncTicketTags(
       .delete()
       .eq("ticket_id", ticketId)
       .in("tag_id", toRemove);
-    if (error) return friendlyError(error.message);
+    if (error) {
+      return isTagsUnavailableError(error.message)
+        ? TAGS_SAVE_WARNING
+        : friendlyError(error.message);
+    }
   }
   return null;
 }
@@ -179,7 +217,7 @@ export async function createTicketAction(
   const { get, getAll } = formGetters(formData);
   const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagNames, assignee_ids, ...fields } = parsed.value;
+  const { tagIds, newTags, assignee_ids, ...fields } = parsed.value;
 
   // New tickets start in the first board stage (To Do by default).
   const { data: stage } = await guard.supabase
@@ -204,7 +242,7 @@ export async function createTicketAction(
     .single();
   if (error) return { error: friendlyError(error.message) };
 
-  const tagError = await syncTicketTags(guard, ticket.id as string, tagNames);
+  const tagError = await syncTicketTags(guard, ticket.id as string, tagIds, newTags);
   const assigneeError = await syncTicketAssignees(
     guard,
     ticket.id as string,
@@ -214,7 +252,9 @@ export async function createTicketAction(
   if (tagError) {
     return {
       success: `Created ticket #${ticket.number}: ${fields.title}`,
-      warning: `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`,
+      warning: tagError.includes("still appears")
+        ? tagError
+        : `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`,
     };
   }
   if (assigneeError) {
@@ -239,7 +279,7 @@ export async function updateTicketAction(
   const { get, getAll } = formGetters(formData);
   const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagNames, assignee_ids, ...fields } = parsed.value;
+  const { tagIds, newTags, assignee_ids, ...fields } = parsed.value;
 
   const { data, error } = await guard.supabase
     .from("tickets")
@@ -250,13 +290,15 @@ export async function updateTicketAction(
   if (error) return { error: friendlyError(error.message) };
   if (!data?.length) return { error: "That ticket was not found, or you cannot change it." };
 
-  const tagError = await syncTicketTags(guard, ticketId, tagNames);
+  const tagError = await syncTicketTags(guard, ticketId, tagIds, newTags);
   const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
   refresh(guard.workspace.slug);
   if (tagError) {
     return {
       success: "Ticket saved.",
-      warning: `Tags could not be updated: ${tagError}`,
+      warning: tagError.includes("still appears")
+        ? tagError
+        : `Tags could not be updated: ${tagError}`,
     };
   }
   if (assigneeError) {

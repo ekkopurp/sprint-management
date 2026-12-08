@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { SprintCreateForm } from "@/components/backlog/sprint-create-form";
 import { TicketForm } from "@/components/backlog/ticket-form";
 import { ModalShell } from "@/components/ui/modal-shell";
-import type { EpicOption, MemberRow, SprintOption } from "@/types/app";
+import type { EpicOption, MemberRow, SprintOption, TagOption } from "@/types/app";
 
 export type WorkspaceCreateProps = {
   members: MemberRow[];
   sprints: SprintOption[];
   epics: EpicOption[];
+  tags: TagOption[];
+  tagsUnavailable?: boolean;
 };
 
 /**
@@ -107,6 +109,8 @@ export function WorkspaceCreateMenu({
           members={createProps.members}
           sprints={createProps.sprints}
           epics={createProps.epics}
+          tags={createProps.tags}
+          tagsUnavailable={createProps.tagsUnavailable}
           onRequestClose={() => setModal(null)}
         />
       </ModalShell>

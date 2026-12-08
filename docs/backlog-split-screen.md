@@ -11,7 +11,8 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Configurable sprint names (date ranges work well, e.g. `2/18/27 - 3/3/27`) | **+** → Create sprint (or Board sprint form) |
 | **Start** on each upcoming sprint → status becomes active, sprint leaves Backlog and shows on Board | Sprint header |
 | Drag ticket previews (Admin / Edit): reorder within a list; move between sprints; move to/from general backlog | Split view |
-| Page title `Backlog - {workspace name}`; previews show tags, type (top-right), priority color bar, **all** assignees (photo or initials) | Split view |
+| Page title `Backlog - {workspace name}`; previews show **colored** tags, type (top-right), priority color bar, **all** assignees (photo or initials) | Split view |
+| Tag picker: click available chips / selected chips; **+ New tag** with preset colour palette | Create / edit ticket forms |
 | Tickets can have **many assignees** (optional — empty is fine, including in an active sprint) | Create / edit ticket, previews, board cards |
 | Profile photo upload; assignee chips use the photo when set, else initials | **Account** in the header → `/account` |
 | Split view near the top; **Filter and sort** is a slim control | Backlog page |
@@ -31,11 +32,15 @@ Existing nav (Overview / Backlog / Board / Epics / Settings) and product brandin
 
 ## What Erin must run in the Supabase SQL Editor (one time)
 
-Phases 0–6 must already be applied. Run **all three** migrations below (order matters).
+Phases 0–6 must already be applied. Run **all four** migrations below (order matters).
 
 If you see `Could not find the table 'public.ticket_assignees' in the schema cache`, the app still shows tickets in the backlog (no assignee chips) until this file is applied:
 
 **`supabase/migrations/20261206120000_ticket_assignees.sql`**
+
+For colored tags (chip picker + coloured chips on the backlog), also apply:
+
+**`supabase/migrations/20261208120000_tag_colors.sql`**
 
 1. Open your Supabase project → **SQL Editor** → **New query**.
 2. In Terminal, from the unzipped project folder, copy each file, paste into the SQL Editor (Cmd+V), and click **Run**:
@@ -59,7 +64,13 @@ If you see `Could not find the table 'public.ticket_assignees' in the schema cac
 
    Paste → **Run** (`avatars` storage bucket + policies).
 
-3. Refresh PostgREST’s schema cache (required after creating `ticket_assignees`). New SQL Editor query → paste → **Run**:
+   ```bash
+   pbcopy < supabase/migrations/20261208120000_tag_colors.sql
+   ```
+
+   Paste → **Run** (tag colour palette + backfill; keeps `tags` / `ticket_tags` RLS aligned).
+
+3. Refresh PostgREST’s schema cache (required after creating `ticket_assignees` / updating tags). New SQL Editor query → paste → **Run**:
 
    ```sql
    NOTIFY pgrst, 'reload schema';
@@ -71,9 +82,10 @@ If you see `Could not find the table 'public.ticket_assignees' in the schema cac
    select proname from pg_proc where proname = 'move_backlog_ticket';
    select to_regclass('public.ticket_assignees');
    select id, public from storage.buckets where id = 'avatars';
+   select count(*) filter (where color is not null) from public.tags;
    ```
 
-All migration scripts are safe to run more than once. Tickets with zero assignees always stay visible on the left (general backlog).
+All migration scripts are safe to run more than once. Tickets with zero assignees always stay visible on the left (general backlog). Missing tags tables show an amber notice — never a blank backlog.
 
 ## Step-by-step local test (ZIP — no git)
 

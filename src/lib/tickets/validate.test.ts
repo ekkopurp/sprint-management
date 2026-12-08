@@ -26,7 +26,7 @@ function form(fields: Record<string, string>, multi: Record<string, string[]> = 
 
 describe("parseTicketInput", () => {
   it("accepts a minimal ticket with no assignees", () => {
-    const { get, getAll } = form({});
+    const { get, getAll } = form({ tags_mode: "chips" });
     const result = parseTicketInput(get, getAll);
     expect(result).toEqual({
       ok: true,
@@ -39,53 +39,78 @@ describe("parseTicketInput", () => {
         sprint_id: null,
         epic_id: null,
         assignee_ids: [],
-        tagNames: [],
+        tagIds: [],
+        newTags: [],
       },
     });
   });
 
-  it("accepts multiple assignees", () => {
+  it("accepts multiple assignees and chip-picked tags", () => {
     const { get, getAll } = form(
       {
         description: " details ",
         size: "xl",
         sprint_id: UUID,
         epic_id: UUID,
-        tags: "a, b",
+        tags_mode: "chips",
         ticket_type: "integration",
         priority: "low",
       },
-      { assignee_ids: [UUID, UUID2, UUID] },
+      {
+        assignee_ids: [UUID, UUID2, UUID],
+        tag_ids: [UUID],
+        new_tag_names: ["urgent"],
+        new_tag_colors: ["#dc2626"],
+      },
     );
     const result = parseTicketInput(get, getAll);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.assignee_ids).toEqual([UUID, UUID2]);
-      expect(result.value.tagNames).toEqual(["a", "b"]);
+      expect(result.value.tagIds).toEqual([UUID]);
+      expect(result.value.newTags).toEqual([{ name: "urgent", color: "#dc2626" }]);
+    }
+  });
+
+  it("falls back to legacy free-text tags when chips mode is off", () => {
+    const { get, getAll } = form({ tags: "a, b" });
+    const result = parseTicketInput(get, getAll);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.tagIds).toEqual([]);
+      expect(result.value.newTags.map((t) => t.name)).toEqual(["a", "b"]);
     }
   });
 
   it("falls back to legacy single assignee_id", () => {
-    const { get, getAll } = form({ assignee_id: UUID });
+    const { get, getAll } = form({ assignee_id: UUID, tags_mode: "chips" });
     const result = parseTicketInput(get, getAll);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.assignee_ids).toEqual([UUID]);
   });
 
   it("requires a title and enforces its length", () => {
-    expect(parseTicketInput(form({ title: "   " }).get).ok).toBe(false);
-    expect(parseTicketInput(form({ title: "x".repeat(TITLE_MAX + 1) }).get).ok).toBe(false);
+    expect(parseTicketInput(form({ title: "   ", tags_mode: "chips" }).get).ok).toBe(false);
+    expect(
+      parseTicketInput(form({ title: "x".repeat(TITLE_MAX + 1), tags_mode: "chips" }).get).ok,
+    ).toBe(false);
   });
 
   it("rejects values outside the locked option lists", () => {
-    expect(parseTicketInput(form({ priority: "urgent" }).get).ok).toBe(false);
-    expect(parseTicketInput(form({ priority: "none" }).get).ok).toBe(false);
-    expect(parseTicketInput(form({ ticket_type: "epic" }).get).ok).toBe(false);
-    expect(parseTicketInput(form({ size: "xxl" }).get).ok).toBe(false);
+    expect(parseTicketInput(form({ priority: "urgent", tags_mode: "chips" }).get).ok).toBe(
+      false,
+    );
+    expect(parseTicketInput(form({ priority: "none", tags_mode: "chips" }).get).ok).toBe(false);
+    expect(parseTicketInput(form({ ticket_type: "epic", tags_mode: "chips" }).get).ok).toBe(
+      false,
+    );
+    expect(parseTicketInput(form({ size: "xxl", tags_mode: "chips" }).get).ok).toBe(false);
   });
 
   it("rejects malformed ids", () => {
-    expect(parseTicketInput(form({ sprint_id: "nope" }).get).ok).toBe(false);
+    expect(parseTicketInput(form({ sprint_id: "nope", tags_mode: "chips" }).get).ok).toBe(
+      false,
+    );
     expect(parseAssigneeIds(["1; drop table"]).ok).toBe(false);
   });
 });

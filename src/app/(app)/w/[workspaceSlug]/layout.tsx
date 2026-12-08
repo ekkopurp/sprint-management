@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
 import { PageLoading } from "@/components/ui/page-loading";
 import { canEditTickets } from "@/lib/rbac";
-import { listEpicOptions, listSprints } from "@/lib/tickets/data";
+import { listEpicOptions, listSprints, listWorkspaceTags } from "@/lib/tickets/data";
 import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
 
 export default function WorkspaceLayout({
@@ -61,14 +61,17 @@ async function WorkspaceGate({
 }
 
 async function loadCreateProps(workspaceId: string) {
-  const [members, sprints, epics] = await Promise.all([
+  const [members, sprints, epics, tagResult] = await Promise.all([
     listWorkspaceMembers(workspaceId),
     listSprints(workspaceId),
     listEpicOptions(workspaceId),
+    listWorkspaceTags(workspaceId),
   ]);
   return {
     members,
     sprints: sprints.filter((s) => s.status === "planned" || s.status === "active"),
     epics,
+    tags: tagResult.tags,
+    tagsUnavailable: tagResult.unavailable,
   };
 }

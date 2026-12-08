@@ -147,7 +147,7 @@ export type EpicTicket = {
   assignee_ids: string[];
 };
 
-export type TagOption = { id: string; name: string };
+export type TagOption = { id: string; name: string; color: string };
 
 export type BacklogTicket = {
   id: string;

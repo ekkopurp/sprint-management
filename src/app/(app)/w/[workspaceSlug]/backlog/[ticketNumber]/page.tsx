@@ -54,20 +54,21 @@ async function Ticket({
   const ticket = await getTicketByNumber(workspace.id, Number(ticketNumber));
   if (!ticket) notFound();
 
-  const [members, sprints, epics, tags, comments] = await Promise.all([
+  const [members, sprints, epics, tagResult, comments] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listTicketComments(ticket.id),
   ]);
+  const tags = tagResult.tags;
 
   const live = !workspace.archived_at;
   const canEdit = canEditTickets(workspace.role) && live;
   const canPost = canComment(workspace.role) && live;
-  const tagNames = ticket.tag_ids
-    .map((id) => tags.find((t) => t.id === id)?.name)
-    .filter((name): name is string => Boolean(name));
+  const ticketTags = ticket.tag_ids
+    .map((id) => tags.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
   const assignees = ticket.assignee_ids
     .map((id) => members.find((m) => m.user_id === id))
@@ -128,8 +129,9 @@ async function Ticket({
             members={members}
             sprints={sprints}
             epics={epics}
+            tags={tags}
+            tagsUnavailable={tagResult.unavailable}
             ticket={ticket}
-            tagNames={tagNames.join(", ")}
           />
         </section>
       ) : (
@@ -193,8 +195,10 @@ async function Ticket({
             <div className="sm:col-span-2">
               <dt className="text-xs text-[var(--muted)]">Tags</dt>
               <dd className="mt-1 flex flex-wrap gap-1">
-                {tagNames.length ? (
-                  tagNames.map((name) => <TagChip key={name} name={name} />)
+                {ticketTags.length ? (
+                  ticketTags.map((tag) => (
+                    <TagChip key={tag.id} name={tag.name} color={tag.color} />
+                  ))
                 ) : (
                   <span className="text-[var(--muted)]">No tags</span>
                 )}

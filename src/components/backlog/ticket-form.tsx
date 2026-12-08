@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { TagPicker } from "@/components/backlog/tag-picker";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
@@ -15,7 +16,13 @@ import {
   sizeLabel,
 } from "@/lib/tickets/options";
 import { DESCRIPTION_MAX, TITLE_MAX } from "@/lib/tickets/validate";
-import type { BacklogTicket, EpicOption, MemberRow, SprintOption } from "@/types/app";
+import type {
+  BacklogTicket,
+  EpicOption,
+  MemberRow,
+  SprintOption,
+  TagOption,
+} from "@/types/app";
 
 type Props = {
   mode: "create" | "edit";
@@ -23,8 +30,9 @@ type Props = {
   members: MemberRow[];
   sprints: SprintOption[];
   epics: EpicOption[];
+  tags?: TagOption[];
+  tagsUnavailable?: boolean;
   ticket?: BacklogTicket;
-  tagNames?: string;
   /** Modal create flow: Save and Close / Save and Add Another. */
   variant?: "page" | "modal";
   onRequestClose?: () => void;
@@ -40,8 +48,9 @@ export function TicketForm({
   members,
   sprints,
   epics,
+  tags = [],
+  tagsUnavailable = false,
   ticket,
-  tagNames = "",
   variant = "page",
   onRequestClose,
   formIdPrefix,
@@ -52,6 +61,7 @@ export function TicketForm({
   );
   const formRef = useRef<HTMLFormElement>(null);
   const saveModeRef = useRef<"close" | "another">("close");
+  const [pickerKey, setPickerKey] = useState(0);
   const prefix = formIdPrefix ?? `ticket-${mode}`;
   const id = (name: string) => `${prefix}-${name}`;
 
@@ -63,6 +73,7 @@ export function TicketForm({
       return;
     }
     formRef.current?.reset();
+    setPickerKey((k) => k + 1);
   }, [mode, state, variant, onRequestClose]);
 
   // Archived epics cannot be picked, except the one this ticket already has (kept as is).
@@ -241,16 +252,17 @@ export function TicketForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={id("tags")} className={labelClass}>
-          Tags <span className="font-normal text-[var(--muted)]">(separate with commas)</span>
-        </label>
-        <input
-          id={id("tags")}
-          name="tags"
-          defaultValue={tagNames}
-          placeholder="frontend, urgent"
-          className={inputClass}
-        />
+        <span className={labelClass} id={id("tags-label")}>
+          Tags <span className="font-normal text-[var(--muted)]">(optional)</span>
+        </span>
+        <div aria-labelledby={id("tags-label")}>
+          <TagPicker
+            key={pickerKey}
+            availableTags={tags}
+            selectedTagIds={ticket?.tag_ids ?? []}
+            unavailable={tagsUnavailable}
+          />
+        </div>
       </div>
 
       <FormMessage state={state} />

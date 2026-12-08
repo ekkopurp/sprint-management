@@ -5,8 +5,10 @@ import {
   assigneesForTicket,
   BacklogTicketPreview,
 } from "@/components/backlog/backlog-ticket-preview";
+import { TagPicker } from "@/components/backlog/tag-picker";
 import { ModalShell } from "@/components/ui/modal-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
+import { nextTagColor } from "@/lib/tickets/tags";
 import {
   applyBacklogMove,
   buildPlannedColumns,
@@ -49,10 +51,10 @@ const DEMO_MEMBERS: MemberRow[] = [
 ];
 
 const DEMO_TAGS: TagOption[] = [
-  { id: "tag-frontend", name: "frontend" },
-  { id: "tag-wgi", name: "Workplace Giving" },
-  { id: "tag-ops", name: "ops" },
-  { id: "tag-freeze", name: "code-freeze" },
+  { id: "tag-frontend", name: "frontend", color: "#2563eb" },
+  { id: "tag-wgi", name: "Workplace Giving", color: "#0d9488" },
+  { id: "tag-ops", name: "ops", color: "#d97706" },
+  { id: "tag-freeze", name: "code-freeze", color: "#dc2626" },
 ];
 
 const DEMO_SPRINTS: SprintRecord[] = [
@@ -187,6 +189,7 @@ const SEED_TICKETS: BacklogTicket[] = [
 export function BacklogSplitDemo() {
   const [tickets, setTickets] = useState(SEED_TICKETS);
   const [sprints, setSprints] = useState(DEMO_SPRINTS);
+  const [tags, setTags] = useState(DEMO_TAGS);
   const [canEdit, setCanEdit] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -203,8 +206,35 @@ export function BacklogSplitDemo() {
     return () => document.removeEventListener("mousedown", onPointer);
   }, [menuOpen]);
 
-  function addTicket(title: string, assigneeIds: string[], keepOpen: boolean) {
+  function addTicket(
+    title: string,
+    assigneeIds: string[],
+    tagIds: string[],
+    newTags: { name: string; color: string }[],
+    keepOpen: boolean,
+  ) {
     const number = nextNumber.current++;
+    const createdIds: string[] = [];
+    if (newTags.length) {
+      const next = [...tags];
+      for (const draft of newTags) {
+        const existing = next.find(
+          (t) => t.name.toLowerCase() === draft.name.toLowerCase(),
+        );
+        if (existing) {
+          createdIds.push(existing.id);
+          continue;
+        }
+        const id = `tag-new-${number}-${createdIds.length}`;
+        createdIds.push(id);
+        next.push({
+          id,
+          name: draft.name,
+          color: draft.color || nextTagColor(next.length),
+        });
+      }
+      setTags(next);
+    }
     setTickets((prev) => [
       seedTicket({
         id: `t-new-${number}`,
@@ -212,6 +242,7 @@ export function BacklogSplitDemo() {
         title: title.trim() || `New ticket ${number}`,
         sprint_id: null,
         assignee_ids: assigneeIds,
+        tag_ids: [...tagIds, ...createdIds],
         ticket_type: "task",
         priority: "medium",
       }),
@@ -343,7 +374,7 @@ export function BacklogSplitDemo() {
         tickets={tickets}
         plannedSprints={sprints}
         members={DEMO_MEMBERS}
-        tags={DEMO_TAGS}
+        tags={tags}
         canEdit={canEdit}
         onLocalMove={(move) => setTickets((prev) => applyBacklogMove(prev, move))}
         onStart={(sprintId) => setSprints((prev) => prev.filter((s) => s.id !== sprintId))}
@@ -352,6 +383,7 @@ export function BacklogSplitDemo() {
       <DemoTicketModal
         open={modal === "ticket"}
         members={DEMO_MEMBERS}
+        tags={tags}
         onClose={() => setModal(null)}
         onSave={addTicket}
       />
@@ -367,16 +399,25 @@ export function BacklogSplitDemo() {
 function DemoTicketModal({
   open,
   members,
+  tags,
   onClose,
   onSave,
 }: {
   open: boolean;
   members: MemberRow[];
+  tags: TagOption[];
   onClose: () => void;
-  onSave: (title: string, assigneeIds: string[], keepOpen: boolean) => void;
+  onSave: (
+    title: string,
+    assigneeIds: string[],
+    tagIds: string[],
+    newTags: { name: string; color: string }[],
+    keepOpen: boolean,
+  ) => void;
 }) {
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const [pickerKey, setPickerKey] = useState(0);
 
   function submit(keepOpen: boolean) {
     const form = formRef.current;
@@ -384,8 +425,16 @@ function DemoTicketModal({
     const data = new FormData(form);
     const title = String(data.get("title") ?? "");
     const assigneeIds = data.getAll("assignee_ids").map(String);
-    onSave(title, assigneeIds, keepOpen);
+    const tagIds = data.getAll("tag_ids").map(String);
+    const newNames = data.getAll("new_tag_names").map(String);
+    const newColors = data.getAll("new_tag_colors").map(String);
+    const newTags = newNames.map((name, i) => ({
+      name,
+      color: newColors[i] || nextTagColor(name),
+    }));
+    onSave(title, assigneeIds, tagIds, newTags, keepOpen);
     form.reset();
+    setPickerKey((k) => k + 1);
   }
 
   return (
@@ -473,15 +522,10 @@ function DemoTicketModal({
           </div>
         </fieldset>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${formId}-tags`} className="text-sm font-medium">
-            Tags <span className="font-normal text-[var(--muted)]">(separate with commas)</span>
-          </label>
-          <input
-            id={`${formId}-tags`}
-            name="tags"
-            placeholder="frontend, urgent"
-            className={inputClass}
-          />
+          <span className="text-sm font-medium">
+            Tags <span className="font-normal text-[var(--muted)]">(optional)</span>
+          </span>
+          <TagPicker key={`${pickerKey}-${tags.length}`} availableTags={tags} />
         </div>
         <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
           <button

@@ -39,9 +39,25 @@ export function SizeBadge({ size }: { size: TicketSize | null }) {
   );
 }
 
-export function TagChip({ name }: { name: string }) {
+/** Colored tag chip. `selected` adds a stronger ring for picker selected state. */
+export function TagChip({
+  name,
+  color,
+  selected = false,
+}: {
+  name: string;
+  color?: string | null;
+  selected?: boolean;
+}) {
+  const bg = color || "#475569";
   return (
-    <span className="inline-flex items-center rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-xs text-[var(--ink)]">
+    <span
+      className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium text-white ${
+        selected ? "ring-2 ring-offset-1 ring-[var(--ink)]" : ""
+      }`}
+      style={{ backgroundColor: bg }}
+      title={name}
+    >
       #{name}
     </span>
   );
