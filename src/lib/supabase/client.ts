@@ -1,18 +1,17 @@
 import { createBrowserClient } from "@supabase/ssr";
-import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
+import { getBrowserSupabaseConfig } from "@/lib/supabase/browser-config";
 
 /**
  * Browser Supabase client (anon / publishable key).
- * Next only inlines NEXT_PUBLIC_* into the client bundle — server-only SUPABASE_*
- * fallbacks in env.ts do not help here if the public pair is missing or blank.
+ * Prefers request-time config from SupabaseConfigProvider; falls back to
+ * build-time NEXT_PUBLIC_* inlining when the provider has not set values.
  */
 export function createClient() {
-  const url = getSupabaseUrl();
-  const key = getSupabaseAnonKey();
-  if (!url || !key) {
+  const { url, anonKey } = getBrowserSupabaseConfig();
+  if (!url || !anonKey) {
     throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in the browser bundle. Set both in .env.local (same values as SUPABASE_URL / SUPABASE_ANON_KEY; publishable keys are fine) and restart `npm run dev`.",
+      "Missing Supabase URL or anon key in the browser. The root layout should pass them via SupabaseConfigProvider (server reads NEXT_PUBLIC_* or SUPABASE_*). If you only set server secrets, also set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, or ensure the provider wraps the app.",
     );
   }
-  return createBrowserClient(url, key);
+  return createBrowserClient(url, anonKey);
 }
