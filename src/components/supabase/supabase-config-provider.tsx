@@ -3,7 +3,7 @@
 import { setRuntimeSupabaseConfig } from "@/lib/supabase/browser-config";
 
 /**
- * Injects Supabase URL + anon/publishable key from the server into the browser
+ * Mirrors server-provided Supabase URL + anon/publishable key onto globalThis
  * so createClient() does not depend on Turbopack inlining NEXT_PUBLIC_*.
  */
 export function SupabaseConfigProvider({
@@ -15,7 +15,8 @@ export function SupabaseConfigProvider({
   anonKey: string;
   children: React.ReactNode;
 }) {
-  // Sync during render so event handlers (login/signup/sign-out) see config immediately.
+  // Intentionally sync during render: login/signup click handlers must see
+  // config before effects run. globalThis is the source of truth (not a module let).
   setRuntimeSupabaseConfig({ url, anonKey });
   return children;
 }
