@@ -53,8 +53,14 @@ export function SignupForm({ nextPath = "/home" }: { nextPath?: string }) {
 
       router.push(nextPath);
       router.refresh();
-    } catch {
-      setError("Could not sign up. Check that Supabase env vars are set.");
+    } catch (err) {
+      console.error("Sign up failed", err);
+      const detail = err instanceof Error ? err.message : String(err);
+      setError(
+        detail
+          ? `Could not sign up: ${detail}`
+          : "Could not sign up. Check that Supabase env vars are set.",
+      );
       setPending(false);
     }
   }

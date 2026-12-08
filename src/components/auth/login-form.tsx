@@ -32,8 +32,14 @@ export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
 
       router.push(nextPath);
       router.refresh();
-    } catch {
-      setError("Could not sign in. Check that Supabase env vars are set.");
+    } catch (err) {
+      console.error("Sign in failed", err);
+      const detail = err instanceof Error ? err.message : String(err);
+      setError(
+        detail
+          ? `Could not sign in: ${detail}`
+          : "Could not sign in. Check that Supabase env vars are set.",
+      );
       setPending(false);
     }
   }
