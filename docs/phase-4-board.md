@@ -6,19 +6,19 @@ Plain-language guide for Erin. Auth is still **email + password**. Nothing here 
 
 | Feature | Where |
 |---------|-------|
-| Sprint index: Active / Planned / Completed sprints with ticket count, points and % done | `/w/<workspace>/board` |
+| Planned and completed sprints, listed under the board | `/w/<workspace>/board` |
 | Create a sprint (name, goal, optional dates, optional "start right away") | Board page, **New sprint** |
-| Kanban board for one sprint: one column per stage, cards with type, priority, size, assignee | `/w/<workspace>/board/<sprint>` |
+| Kanban of every active sprint: shared stage columns, one row per sprint, cards stay aligned | `/w/<workspace>/board` |
 | Drag a card to another stage, or between two cards to reorder (the **Move…** menu on each card does the same without a mouse) | Sprint board |
 | Start a sprint (planned to active) and complete it (with a prompt for unfinished tickets) | Sprint board |
-| Add tickets from the backlog to a sprint, or send a card back to the backlog / another sprint | Sprint board |
-| Edit sprint name, goal and dates | Sprint board, **Edit sprint details** |
+| Add tickets from the backlog to a sprint, or send a card back to the backlog / another sprint | Sprint row **+**, or **Move…** on a card |
+| Edit or complete a sprint | Sprint row, **Edit** and **Complete** buttons (dialogs) |
 | Manage the board stages: rename, "counts as finished", reorder, add, delete | `/w/<workspace>/settings/stages` (tab **Board stages**) |
 | **Board** item in the workspace menu strip (Overview, Board, Backlog, Settings) | under the top bar |
 
 ### Choices already made
 
-- **Several sprints can be active at once.** With exactly one active sprint, **Board** opens it directly; with more, you get the index (use **All sprints** to see the index any time).
+- **Several sprints can be active at once.** **Board** shows every active sprint in one kanban: the stage columns stay at the top, and each sprint is a row underneath. Planned and completed sprints sit in **Planned and completed** under the board. Opening an active sprint link lands on that row.
 - A new sprint is **Planned**. You can fill it with tickets, then press **Start sprint**. Cards only move between stages while the sprint is **Active**.
 - A ticket counts as **done** when it sits in a stage marked "counts as finished" (by default **Done**). Progress is shown by points; if nothing has points, by ticket count.
 - When you **Complete sprint** and tickets are unfinished, the app asks what to do and never decides for you: move them to the backlog, move them to another planned/active sprint, or leave them in the (now read-only) sprint. Finished tickets always stay with the sprint as its history.
@@ -88,15 +88,15 @@ Stop the server any time with Ctrl+C in Terminal.
 
 **A. Sprints**
 
-1. Click **Board** in the strip under the top bar. Open **New sprint**: name "Sprint 1", goal "Ship login", start/end dates a week apart, leave "start right away" unticked → **Create sprint**. You see "Created sprint…" and a card under **Planned sprints**.
-2. Create **Sprint 2** the same way, but tick **Start the sprint right away**. It appears under **Active sprints**.
-3. Open Sprint 1 (click its name). A yellow note says it has not started.
+1. Click **Board** in the strip under the top bar. The stage columns are already at the top. Open **New sprint**: name "Sprint 1", goal "Ship login", start/end dates a week apart, leave "start right away" unticked → **Create sprint**. Sprint 1 is listed under **Planned and completed**.
+2. Create **Sprint 2** the same way, but tick **Start the sprint right away**. It appears as a row on the board.
+3. Open Sprint 1 (click its name under **Planned and completed**). A note says it has not started, and the row has **Start**.
 
 **B. Fill and start a sprint**
 
-1. On Sprint 1 open **Add tickets from the backlog** and click **Add to sprint** on 3 or 4 tickets. They appear in the **To Do** column and the summary at the top updates (tickets, points).
+1. On Sprint 1 press **+** and click **Add to sprint** on 3 or 4 tickets. They appear in the **To Do** column and the sprint row’s counts update.
 2. Try dragging a card: nothing moves yet because the sprint is planned (stage moves are only allowed in an active sprint).
-3. Click **Start sprint**. You see "Sprint started…" and the badge turns **Active**.
+3. Click **Start**. Sprint 1 joins the active board, and its cards can move between columns.
 
 **C. Drag and reorder**
 
@@ -104,11 +104,11 @@ Stop the server any time with Ctrl+C in Terminal.
 2. Drag a card and drop it **between two** cards in a column: it lands exactly there. Reload to confirm the order stuck.
 3. Open **Move…** on a card, pick **Done**: the card moves and the progress bar and "% complete" update.
 4. Click a card's title to open its ticket page and then use the browser Back button.
-5. On a card use the sprint dropdown to send it to **Backlog**: it leaves the board. Add it back from **Add tickets from the backlog**.
+5. On a card use the sprint dropdown to send it to **Backlog**: it leaves the board. Add it back from **+** on the sprint row.
 
 **D. Complete a sprint**
 
-1. With at least one ticket still not in **Done**, open **Complete sprint**. It lists the unfinished tickets and offers three choices. Nothing is chosen for you, and **Complete sprint** will not work until you pick one.
+1. With at least one ticket still not in **Done**, press **Complete** on that sprint’s row. It lists the unfinished tickets and offers three choices. Nothing is chosen for you, and **Complete sprint** will not work until you pick one.
 2. Choose **Move them to another sprint**, pick Sprint 2, then **Complete sprint**. Check that Sprint 1 is now **Completed** and read-only (cards cannot be dragged, no Start/Complete buttons), and the unfinished tickets are in Sprint 2.
 3. Optionally repeat with a new sprint and try the other two choices (**back to the backlog**, **leave them in this sprint**).
 
@@ -137,6 +137,6 @@ Checked automatically:
 
 - A sprint board shows up to **500** tickets (a note appears if there are more). The sprint index totals read up to 1,000 tickets in total.
 - Drag and drop uses the browser's built-in feature, so it needs a mouse or trackpad. On touch screens and for keyboard users use the **Move…** menu on a card.
-- No WIP limits, swimlanes, burndown charts or sprint reports yet. Epics have their own screen from Phase 5 (see phase-5-epics.md).
+- No WIP limits, burndown charts or sprint reports yet. Active sprints share one board, one row each. Epics have their own screen from Phase 5 (see phase-5-epics.md).
 - Stage names cannot be changed to a duplicate; stages cannot be deleted while they hold tickets (including tickets in completed sprints or the backlog).
 - Sprints cannot be deleted or reopened.
