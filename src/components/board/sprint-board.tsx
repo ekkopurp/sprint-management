@@ -1,67 +1,114 @@
 "use client";
 
-import { Fragment, startTransition, useOptimistic, useState } from "react";
+import { Fragment, startTransition, useEffect, useOptimistic, useState, type DragEvent } from "react";
+import { SprintHeaderActions } from "@/components/board/sprint-header-actions";
 import { TicketCard } from "@/components/board/ticket-card";
+import type { AvatarPerson } from "@/components/ui/avatar-chip";
 import { moveBoardTicketAction } from "@/lib/actions/sprint-actions";
 import {
   applyBoardMove,
   buildColumns,
   dropBeforeId,
+  percentDone,
+  summarizeBoard,
   type BoardMove,
 } from "@/lib/board/columns";
-import type { AvatarPerson } from "@/components/ui/avatar-chip";
-import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
+import { otherOpenSprints } from "@/lib/sprints/rules";
+import { formatSprintRange } from "@/lib/format";
+import type {
+  BacklogCandidate,
+  BoardEpic,
+  BoardTicket,
+  SprintRecord,
+  StageRow,
+} from "@/types/app";
 
-type DropTarget = { stageId: string; beforeId: string | null };
+type DropTarget = { sprintId: string; stageId: string; beforeId: string | null };
 
+export type SprintLane = {
+  sprint: SprintRecord;
+  /** Tickets to show (already epic-filtered). Order is the board order. */
+  tickets: BoardTicket[];
+  canChangeStage: boolean;
+  canMoveSprint: boolean;
+  unfinished: { id: string; number: number; title: string }[];
+};
+
+const COL_REM = 16;
+const GAP_REM = 0.75;
+
+/**
+ * One kanban for every open sprint. Column headers stay pinned; each sprint is a
+ * full-width row so the columns stay aligned underneath.
+ */
 export function SprintBoard({
   workspaceSlug,
   stages,
-  tickets,
+  lanes,
   sprints,
   assigneesById,
   epics,
-  canChangeStage,
-  canMoveSprint,
+  candidates,
+  candidatesCapped,
+  canEdit,
+  commitMove,
 }: {
   workspaceSlug: string;
   stages: StageRow[];
-  tickets: BoardTicket[];
-  sprints: SprintOption[];
+  lanes: SprintLane[];
+  sprints: SprintRecord[];
   assigneesById: Record<string, AvatarPerson>;
   epics: Record<string, BoardEpic>;
-  /** Editor, sprint is active, workspace is live: tickets may change stage and be reordered. */
-  canChangeStage: boolean;
-  /** Editor, sprint is not completed, workspace is live: tickets may go to the backlog or another sprint. */
-  canMoveSprint: boolean;
+  candidates: BacklogCandidate[];
+  candidatesCapped: boolean;
+  /** Editor in a live workspace: sprint actions are available. Completed sprints still hide them. */
+  canEdit: boolean;
+  /** Demo boards pass this so a drop does not call the server. */
+  commitMove?: (move: BoardMove) => Promise<{ error?: string } | void>;
 }) {
   const [optimisticTickets, applyMove] = useOptimistic(
-    tickets,
+    lanes.flatMap((lane) => lane.tickets),
     (current: BoardTicket[], move: BoardMove) => applyBoardMove(current, move),
   );
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const columns = buildColumns(stages, optimisticTickets);
-  const stageName = new Map(stages.map((s) => [s.id, s.name]));
+  const stageName = new Map(stages.map((stage) => [stage.id, stage.name]));
+  const laneById = new Map(lanes.map((lane) => [lane.sprint.id, lane]));
+  const count = columns.length;
+  const boardWidth =
+    count === 0
+      ? "100%"
+      : `max(100%, ${count * COL_REM + Math.max(0, count - 1) * GAP_REM}rem)`;
+
+  useEffect(() => {
+    const id = window.location.hash.replace(/^#/, "");
+    if (!id) return;
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, []);
 
   function submitMove(move: BoardMove) {
-    const moving = optimisticTickets.find((t) => t.id === move.ticketId);
+    const moving = optimisticTickets.find((ticket) => ticket.id === move.ticketId);
     if (!moving) return;
     const next = applyBoardMove(optimisticTickets, move);
     const unchanged =
       moving.stage_id === move.stageId &&
-      next.map((t) => t.id).join() === optimisticTickets.map((t) => t.id).join();
+      next.map((ticket) => ticket.id).join() === optimisticTickets.map((ticket) => ticket.id).join();
     if (unchanged) return;
 
     setError(null);
     setNotice(null);
     startTransition(async () => {
       applyMove(move);
-      const result = await moveBoardTicketAction({ workspaceSlug, ...move });
-      if (result.error) setError(result.error);
+      const persist =
+        commitMove ??
+        ((nextMove: BoardMove) => moveBoardTicketAction({ workspaceSlug, ...nextMove }));
+      const result = await persist(move);
+      if (result?.error) setError(result.error);
       else {
         setNotice(`Moved #${moving.number} to ${stageName.get(move.stageId) ?? "that stage"}.`);
       }
@@ -73,12 +120,72 @@ export function SprintBoard({
     setTarget(null);
   }
 
+  function cellHandlers(sprintId: string, stageId: string) {
+    const lane = laneById.get(sprintId);
+    return {
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!draggingId || !lane?.canChangeStage) return;
+        const moving = optimisticTickets.find((ticket) => ticket.id === draggingId);
+        if (!moving || moving.sprint_id !== sprintId) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        if (closed[sprintId]) setClosed((prev) => ({ ...prev, [sprintId]: false }));
+        const cards = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>("[data-ticket-id]"),
+        )
+          .filter((el) => el.dataset.ticketId !== draggingId)
+          .map((el) => {
+            const rect = el.getBoundingClientRect();
+            return { id: el.dataset.ticketId as string, top: rect.top, height: rect.height };
+          });
+        const beforeId = dropBeforeId(cards, event.clientY);
+        setTarget((prev) =>
+          prev &&
+          prev.sprintId === sprintId &&
+          prev.stageId === stageId &&
+          prev.beforeId === beforeId
+            ? prev
+            : { sprintId, stageId, beforeId },
+        );
+      },
+      onDragLeave: (event: DragEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setTarget((prev) =>
+            prev?.sprintId === sprintId && prev.stageId === stageId ? null : prev,
+          );
+        }
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (!draggingId || !lane?.canChangeStage) return;
+        const moving = optimisticTickets.find((ticket) => ticket.id === draggingId);
+        if (!moving || moving.sprint_id !== sprintId) return;
+        event.preventDefault();
+        const isTarget = target?.sprintId === sprintId && target.stageId === stageId;
+        const beforeId = isTarget ? (target?.beforeId ?? null) : null;
+        const ticketId = draggingId;
+        endDrag();
+        submitMove({ ticketId, stageId, beforeTicketId: beforeId });
+      },
+    };
+  }
+
+  if (count === 0) {
+    return (
+      <p
+        role="status"
+        className="rounded-lg border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center text-sm text-[var(--muted)]"
+      >
+        This workspace has no board stages yet.
+      </p>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {error ? (
         <p
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          className="shrink-0 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
         >
           {error}
         </p>
@@ -87,108 +194,195 @@ export function SprintBoard({
         {notice}
       </p>
 
-      <div className="flex gap-3 overflow-x-auto pb-3" data-testid="board">
-        {columns.map((column) => {
-          const isTarget = target?.stageId === column.stage.id;
-          return (
-            <section
-              key={column.stage.id}
-              aria-label={`${column.stage.name} column`}
-              data-stage-id={column.stage.id}
-              onDragOver={(event) => {
-                if (!draggingId) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                const cards = Array.from(
-                  event.currentTarget.querySelectorAll<HTMLElement>("[data-ticket-id]"),
-                )
-                  .filter((el) => el.dataset.ticketId !== draggingId)
-                  .map((el) => {
-                    const rect = el.getBoundingClientRect();
-                    return { id: el.dataset.ticketId as string, top: rect.top, height: rect.height };
-                  });
-                const beforeId = dropBeforeId(cards, event.clientY);
-                setTarget((prev) =>
-                  prev && prev.stageId === column.stage.id && prev.beforeId === beforeId
-                    ? prev
-                    : { stageId: column.stage.id, beforeId },
-                );
-              }}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setTarget((prev) => (prev?.stageId === column.stage.id ? null : prev));
-                }
-              }}
-              onDrop={(event) => {
-                if (!draggingId) return;
-                event.preventDefault();
-                const beforeId = isTarget ? (target?.beforeId ?? null) : null;
-                const ticketId = draggingId;
-                endDrag();
-                submitMove({ ticketId, stageId: column.stage.id, beforeTicketId: beforeId });
-              }}
-              className={`flex w-64 shrink-0 flex-col rounded-lg border bg-[var(--surface)] ${
-                isTarget ? "border-[var(--accent)] ring-2 ring-[var(--accent)]/30" : "border-[var(--border)]"
-              }`}
-            >
-              <header className="border-b border-[var(--border)] px-3 py-2">
-                <h3 className="text-sm font-medium text-[var(--ink)]">
-                  {column.stage.name}
-                  {column.stage.is_done ? (
-                    <span className="ml-1 text-teal-700" title="Counts as finished">
-                      ✓
+      <div
+        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-[var(--border)] bg-[var(--surface)] [container-type:inline-size]"
+        data-testid="board"
+      >
+        <div
+          className="grid gap-x-3 px-3 pb-3"
+          style={{
+            width: boardWidth,
+            gridTemplateColumns: `repeat(${count}, minmax(${COL_REM}rem, 1fr))`,
+          }}
+        >
+          <div
+            className="sticky top-0 z-30 col-span-full grid h-14 items-center border-b border-[var(--border)] bg-[var(--surface)]"
+            style={{ gridTemplateColumns: "subgrid" }}
+          >
+            {columns.map((column) => (
+              <div key={column.stage.id} className="min-w-0 px-0.5">
+                <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-white px-3 shadow-sm">
+                  <h3 className="truncate text-sm font-medium text-[var(--ink)]">
+                    {column.stage.name}
+                    <span className="ml-1 font-normal text-[var(--muted)]">
+                      ({column.tickets.length})
                     </span>
-                  ) : null}
-                </h3>
-                <p className="text-xs text-[var(--muted)]" data-testid="column-count">
-                  {column.tickets.length} {column.tickets.length === 1 ? "ticket" : "tickets"}
-                  {column.points ? ` · ${column.points} pts` : ""}
-                </p>
-              </header>
-              <ul className="flex min-h-24 flex-1 flex-col gap-2 p-2">
-                {column.tickets.map((ticket) => (
-                  <Fragment key={ticket.id}>
-                    {isTarget && target?.beforeId === ticket.id ? <DropLine /> : null}
-                    <TicketCard
+                    {column.stage.is_done ? (
+                      <span className="ml-1 text-teal-700" title="Counts as finished">
+                        ✓
+                      </span>
+                    ) : null}
+                  </h3>
+                  <p className="shrink-0 text-xs text-[var(--muted)]" data-testid="column-count">
+                    {column.points} pts
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {lanes.length === 0 ? (
+            <p className="col-span-full px-2 py-10 text-center text-sm text-[var(--muted)]">
+              No active sprints. Create one, then press Start to bring it onto this board.
+            </p>
+          ) : null}
+
+          {lanes.map((lane) => {
+            const open = !closed[lane.sprint.id];
+            const tickets = optimisticTickets.filter((ticket) => ticket.sprint_id === lane.sprint.id);
+            const totals = summarizeBoard(stages, tickets);
+            const percent = percentDone(totals);
+            return (
+              <section
+                key={lane.sprint.id}
+                aria-label={lane.sprint.name}
+                data-testid="sprint-lane"
+                data-sprint-id={lane.sprint.id}
+                className="col-span-full mt-3 grid"
+                style={{ gridTemplateColumns: "subgrid" }}
+              >
+                <header
+                  id={`sprint-${lane.sprint.id}`}
+                  className="sticky top-14 left-3 z-20 col-span-full flex min-h-12 w-[calc(100cqi-1.5rem)] scroll-mt-14 items-center justify-self-start gap-2 border-b border-[var(--border)] bg-white px-2"
+                >
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    aria-expanded={open}
+                    onClick={() =>
+                      setClosed((prev) => ({ ...prev, [lane.sprint.id]: open }))
+                    }
+                  >
+                    <span aria-hidden className="w-3 text-xs text-[var(--muted)]">
+                      {open ? "▾" : "▸"}
+                    </span>
+                    <CalendarIcon />
+                    <span className="truncate text-sm font-semibold text-[var(--ink)]">
+                      {lane.sprint.name}
+                    </span>
+                    <span className="hidden truncate text-xs font-normal text-[var(--muted)] sm:inline">
+                      {formatSprintRange(lane.sprint.starts_on, lane.sprint.ends_on)}
+                    </span>
+                    {lane.sprint.goal ? <span className="sr-only">{lane.sprint.goal}</span> : null}
+                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <p className="hidden text-xs text-[var(--muted)] md:block">
+                      {totals.tickets} {totals.tickets === 1 ? "ticket" : "tickets"}
+                      {totals.points ? ` · ${totals.points} pts` : ""} · {percent}%
+                    </p>
+                    <div
+                      role="progressbar"
+                      aria-label={`${lane.sprint.name} completion`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={percent}
+                      className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-[var(--surface-2)] sm:block"
+                    >
+                      <div className="h-full bg-teal-600" style={{ width: `${percent}%` }} />
+                    </div>
+                    <SprintHeaderActions
                       workspaceSlug={workspaceSlug}
-                      ticket={ticket}
-                      stages={stages}
-                      sprints={sprints}
-                      assignees={ticket.assignee_ids
-                        .map((id) => assigneesById[id])
-                        .filter((person): person is AvatarPerson => Boolean(person))}
-                      epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
-                      dragging={draggingId === ticket.id}
-                      draggable={canChangeStage}
-                      canChangeStage={canChangeStage}
-                      canMoveSprint={canMoveSprint}
-                      onDragStart={(id, event) => {
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", id);
-                        setDraggingId(id);
-                      }}
-                      onDragEnd={endDrag}
-                      onStageChange={(id, stageId) =>
-                        submitMove({ ticketId: id, stageId, beforeTicketId: null })
-                      }
+                      sprint={lane.sprint}
+                      canEdit={canEdit}
+                      canMoveSprint={lane.canMoveSprint}
+                      unfinished={lane.unfinished}
+                      otherSprints={otherOpenSprints(sprints, lane.sprint.id)}
+                      candidates={candidates}
+                      candidatesCapped={candidatesCapped}
                     />
-                  </Fragment>
-                ))}
-                {isTarget && target?.beforeId === null ? <DropLine /> : null}
-                {column.tickets.length === 0 && !isTarget ? (
-                  <li className="px-1 py-4 text-center text-xs text-[var(--muted)]">
-                    No tickets
-                  </li>
-                ) : null}
-              </ul>
-            </section>
-          );
-        })}
+                  </div>
+                </header>
+
+                {open
+                  ? columns.map((column) => {
+                      const cellTickets = column.tickets.filter(
+                        (ticket) => ticket.sprint_id === lane.sprint.id,
+                      );
+                      const isTarget =
+                        target?.sprintId === lane.sprint.id && target.stageId === column.stage.id;
+                      return (
+                        <ul
+                          key={column.stage.id}
+                          aria-label={`${lane.sprint.name}, ${column.stage.name}`}
+                          data-stage-id={column.stage.id}
+                          {...cellHandlers(lane.sprint.id, column.stage.id)}
+                          className={`flex h-full min-h-28 flex-col gap-2 px-0.5 py-2 ${
+                            isTarget ? "rounded-md bg-[var(--accent)]/5 ring-2 ring-[var(--accent)]/30" : ""
+                          }`}
+                        >
+                          {cellTickets.map((ticket) => (
+                            <Fragment key={ticket.id}>
+                              {isTarget && target?.beforeId === ticket.id ? <DropLine /> : null}
+                              <TicketCard
+                                workspaceSlug={workspaceSlug}
+                                ticket={ticket}
+                                stages={stages}
+                                sprints={sprints}
+                                assignees={ticket.assignee_ids
+                                  .map((id) => assigneesById[id])
+                                  .filter((person): person is AvatarPerson => Boolean(person))}
+                                epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
+                                dragging={draggingId === ticket.id}
+                                draggable={lane.canChangeStage}
+                                canChangeStage={lane.canChangeStage}
+                                canMoveSprint={lane.canMoveSprint}
+                                onDragStart={(id, event) => {
+                                  event.dataTransfer.effectAllowed = "move";
+                                  event.dataTransfer.setData("text/plain", id);
+                                  setDraggingId(id);
+                                }}
+                                onDragEnd={endDrag}
+                                onStageChange={(id, stageId) =>
+                                  submitMove({ ticketId: id, stageId, beforeTicketId: null })
+                                }
+                              />
+                            </Fragment>
+                          ))}
+                          {isTarget && target?.beforeId === null ? <DropLine /> : null}
+                          {cellTickets.length === 0 && !isTarget ? (
+                            <li className="flex flex-1 items-center justify-center px-2 py-6 text-center text-xs text-[var(--muted)]">
+                              No items available
+                            </li>
+                          ) : null}
+                        </ul>
+                      );
+                    })
+                  : null}
+              </section>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
 }
 
 function DropLine() {
-  return <li aria-hidden className="h-1 rounded bg-[var(--accent)]" />;
+  return <li aria-hidden className="h-1 list-none rounded bg-[var(--accent)]" />;
+}
+
+function CalendarIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className="h-4 w-4 shrink-0 text-[var(--muted)]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" strokeLinecap="round" />
+    </svg>
+  );
 }
