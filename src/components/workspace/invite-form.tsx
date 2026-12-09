@@ -8,19 +8,28 @@ import { ROLE_LABELS, WORKSPACE_ROLES } from "@/lib/rbac";
 import { INVITE_TTL_DAYS } from "@/lib/workspaces/invites";
 import { CopyLinkBox } from "@/components/workspace/copy-link-box";
 
-export function InviteForm({ workspaceSlug }: { workspaceSlug: string }) {
+export function InviteForm({
+  workspaceSlug,
+  formIdPrefix = "invite",
+}: {
+  workspaceSlug: string;
+  /** Disambiguate field ids when the members page and the + menu modal can both mount. */
+  formIdPrefix?: string;
+}) {
   const [state, action, pending] = useActionState(createInviteAction, null);
+  const emailId = `${formIdPrefix}-email`;
+  const roleId = `${formIdPrefix}-role`;
 
   return (
     <div className="flex flex-col gap-3">
       <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <input type="hidden" name="workspace_slug" value={workspaceSlug} />
         <div className="flex flex-1 flex-col gap-1.5">
-          <label htmlFor="invite-email" className="text-sm font-medium text-[var(--ink)]">
+          <label htmlFor={emailId} className="text-sm font-medium text-[var(--ink)]">
             Email address
           </label>
           <input
-            id="invite-email"
+            id={emailId}
             name="email"
             type="email"
             required
@@ -29,10 +38,10 @@ export function InviteForm({ workspaceSlug }: { workspaceSlug: string }) {
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="invite-role" className="text-sm font-medium text-[var(--ink)]">
+          <label htmlFor={roleId} className="text-sm font-medium text-[var(--ink)]">
             Role
           </label>
-          <select id="invite-role" name="role" defaultValue="edit" className={inputClass}>
+          <select id={roleId} name="role" defaultValue="edit" className={inputClass}>
             {WORKSPACE_ROLES.map((role) => (
               <option key={role} value={role}>
                 {ROLE_LABELS[role]}

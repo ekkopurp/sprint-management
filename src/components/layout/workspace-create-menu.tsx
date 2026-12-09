@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { SprintCreateForm } from "@/components/backlog/sprint-create-form";
 import { TicketForm } from "@/components/backlog/ticket-form";
+import { EpicForm } from "@/components/epics/epic-form";
 import { ModalShell } from "@/components/ui/modal-shell";
+import { InviteForm } from "@/components/workspace/invite-form";
 import type { EpicOption, MemberRow, SprintOption, TagOption } from "@/types/app";
 
 export type WorkspaceCreateProps = {
@@ -15,20 +17,23 @@ export type WorkspaceCreateProps = {
 };
 
 /**
- * "+" control on the workspace tab row: Create ticket / Create sprint modals.
+ * "+" control on the workspace tab row.
+ * Tickets, sprints, and epics: Admin / Edit. Workspace users: Admin only (invite link).
  * Hidden when `canCreate` is false (View role or archived workspace).
  */
 export function WorkspaceCreateMenu({
   workspaceSlug,
   canCreate,
+  canInvite = false,
   createProps,
 }: {
   workspaceSlug: string;
   canCreate: boolean;
+  canInvite?: boolean;
   createProps: WorkspaceCreateProps;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [modal, setModal] = useState<"ticket" | "sprint" | null>(null);
+  const [modal, setModal] = useState<"ticket" | "sprint" | "epic" | "user" | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export function WorkspaceCreateMenu({
       {menuOpen ? (
         <ul
           role="menu"
-          className="absolute right-0 top-full z-40 mt-1 min-w-[11rem] rounded-md border border-[var(--border)] bg-white py-1 shadow-lg"
+          className="absolute right-0 top-full z-40 mt-1 min-w-[13rem] rounded-md border border-[var(--border)] bg-white py-1 shadow-lg"
         >
           <li role="none">
             <button
@@ -93,6 +98,34 @@ export function WorkspaceCreateMenu({
               Create sprint
             </button>
           </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="block w-full px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--surface-2)]"
+              onClick={() => {
+                setMenuOpen(false);
+                setModal("epic");
+              }}
+            >
+              Create epic
+            </button>
+          </li>
+          {canInvite ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full whitespace-nowrap px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--surface-2)]"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setModal("user");
+                }}
+              >
+                Add workspace user
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : null}
 
@@ -126,6 +159,34 @@ export function WorkspaceCreateMenu({
           workspaceSlug={workspaceSlug}
           onRequestClose={() => setModal(null)}
         />
+      </ModalShell>
+
+      <ModalShell
+        open={modal === "epic"}
+        title="Create epic"
+        onClose={() => setModal(null)}
+      >
+        <EpicForm
+          mode="create"
+          variant="modal"
+          formIdPrefix="modal-epic"
+          workspaceSlug={workspaceSlug}
+          members={createProps.members}
+          onRequestClose={() => setModal(null)}
+        />
+      </ModalShell>
+
+      <ModalShell
+        open={modal === "user"}
+        title="Add workspace user"
+        onClose={() => setModal(null)}
+      >
+        <p className="mb-4 text-sm text-[var(--muted)]">
+          Email sending is not set up yet, so you get a link to copy and send yourself
+          (chat, email, etc.). The person signs in or creates an account with that same
+          email, then joins automatically.
+        </p>
+        <InviteForm workspaceSlug={workspaceSlug} formIdPrefix="modal-invite" />
       </ModalShell>
     </div>
   );

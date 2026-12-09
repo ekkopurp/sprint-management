@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { FormMessage } from "@/components/ui/form-message";
-import { inputClass, primaryButtonClass } from "@/components/ui/styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { createEpicWithDetailsAction, updateEpicAction } from "@/lib/actions/epic-actions";
 import { EPIC_COLORS, EPIC_DESCRIPTION_MAX } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
@@ -16,22 +16,37 @@ export function EpicForm({
   workspaceSlug,
   members,
   epic,
+  variant = "page",
+  onRequestClose,
+  formIdPrefix,
 }: {
   mode: "create" | "edit";
   workspaceSlug: string;
   members: MemberRow[];
   epic?: EpicRecord;
+  /** Modal create flow: Save and Close / Save and Add Another. */
+  variant?: "page" | "modal";
+  onRequestClose?: () => void;
+  /** Disambiguate field ids when the page form and the + menu modal can both mount. */
+  formIdPrefix?: string;
 }) {
   const [state, action, pending] = useActionState(
     mode === "create" ? createEpicWithDetailsAction : updateEpicAction,
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const id = (name: string) => `epic-${mode}-${name}`;
+  const saveModeRef = useRef<"close" | "another">("close");
+  const prefix = formIdPrefix ?? `epic-${mode}`;
+  const id = (name: string) => `${prefix}-${name}`;
 
   useEffect(() => {
-    if (mode === "create" && state?.success) formRef.current?.reset();
-  }, [mode, state]);
+    if (mode !== "create" || !state?.success) return;
+    if (variant === "modal" && saveModeRef.current === "close") {
+      onRequestClose?.();
+      return;
+    }
+    formRef.current?.reset();
+  }, [mode, state, variant, onRequestClose]);
 
   const ownerIsMember = !epic?.owner_id || members.some((m) => m.user_id === epic.owner_id);
 
@@ -133,11 +148,36 @@ export function EpicForm({
       </div>
 
       <FormMessage state={state} />
-      <div>
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Saving…" : mode === "create" ? "Create epic" : "Save changes"}
-        </button>
-      </div>
+      {mode === "create" && variant === "modal" ? (
+        <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+          <button
+            type="submit"
+            disabled={pending}
+            className={primaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "close";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Close"}
+          </button>
+          <button
+            type="submit"
+            disabled={pending}
+            className={secondaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "another";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Add Another"}
+          </button>
+        </div>
+      ) : (
+        <div>
+          <button type="submit" disabled={pending} className={primaryButtonClass}>
+            {pending ? "Saving…" : mode === "create" ? "Create epic" : "Save changes"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }
