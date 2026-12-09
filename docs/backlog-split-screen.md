@@ -16,7 +16,7 @@ Plain-language guide for Erin. Auth is still **email + password**.
 | Tickets can have **many assignees** (optional — empty is fine, including in an active sprint) | Create / edit ticket, previews, board cards |
 | Profile photo upload; assignee chips use the photo when set, else initials | **Account** in the header → `/account` |
 | Split view near the top; **Filter and sort** is a slim control | Backlog page |
-| **+** on the Overview / Board / Backlog / Epics / Settings tab row → Create ticket / Create sprint modals (Save and Close / Save and Add Another) | Workspace tab bar (Admin / Edit only) |
+| **+** on the Overview / Board / Backlog / Epics / Settings tab row → Create ticket, Create sprint, Create epic (Save and Close / Save and Add Another), and Add workspace user (invite link, Admin only) | Workspace tab bar (tickets, sprints, and epics: Admin / Edit; users: Admin) |
 | View role: read-only (no drag, no Start, no create) | Same page |
 | Ticket click → description/comments modal | **Out of scope** (title still opens ticket page) |
 
@@ -27,7 +27,8 @@ Existing nav (Overview / Backlog / Board / Epics / Settings) and product brandin
 | | Admin | Edit | View |
 |---|:---:|:---:|:---:|
 | See the split Backlog | yes | yes | yes |
-| Drag tickets / Start sprint / create tickets & upcoming sprints | yes | yes | no |
+| Drag tickets / Start sprint / create tickets, upcoming sprints, and epics | yes | yes | no |
+| Add a workspace user from **+** (invite link) | yes | no | no |
 | Comment on tickets | yes | yes | yes |
 
 ## What Erin must run in the Supabase SQL Editor (one time)
@@ -131,6 +132,8 @@ Stop the server with Ctrl+C in Terminal.
 1. Open **Backlog**. The split view should sit near the top (no big create panels). **Filter and sort** is a slim button.
 2. Use **+** on the tab row → **Create sprint**, name like `2/18/27 - 3/3/27` (optional dates), then **Save and Close**. It appears on the right even with **0** tickets.
 3. Create a second upcoming sprint (**Save and Add Another** works too). The **newest** one is at the **top**.
+4. Use **+** → **Create epic**, name it, then **Save and Close**. It shows on **Epics**. **Save and Add Another** keeps the dialog open for a second epic.
+5. As **Admin**, use **+** → **Add workspace user**, enter an email and role, then **Create invite link**. Copy the link from the dialog (it is not emailed). **Edit** does not see this item.
 
 **B. Drag and drop (Admin / Edit)**
 

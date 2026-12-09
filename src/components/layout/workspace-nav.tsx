@@ -10,10 +10,12 @@ import {
 export function WorkspaceNav({
   slug,
   canCreate = false,
+  canInvite = false,
   createProps,
 }: {
   slug: string;
   canCreate?: boolean;
+  canInvite?: boolean;
   createProps?: WorkspaceCreateProps;
 }) {
   const pathname = usePathname();
@@ -44,7 +46,10 @@ export function WorkspaceNav({
 
   return (
     <div className="flex items-end gap-2 border-b border-[var(--border)]">
-      <nav aria-label="Workspace" className="flex min-w-0 flex-1 gap-1">
+      <nav
+        aria-label="Workspace"
+        className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {items.map((item) => {
           const active = item.match(pathname);
           return (
@@ -52,7 +57,7 @@ export function WorkspaceNav({
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm ${
+              className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap ${
                 active
                   ? "border-[var(--accent)] font-medium text-[var(--ink)]"
                   : "border-transparent text-[var(--muted)] hover:text-[var(--ink)]"
@@ -64,10 +69,11 @@ export function WorkspaceNav({
         })}
       </nav>
       {canCreate && createProps ? (
-        <div className="pb-1.5">
+        <div className="shrink-0 pb-1.5">
           <WorkspaceCreateMenu
             workspaceSlug={slug}
             canCreate={canCreate}
+            canInvite={canInvite}
             createProps={createProps}
           />
         </div>

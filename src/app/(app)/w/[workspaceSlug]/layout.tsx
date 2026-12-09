@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
 import { PageLoading } from "@/components/ui/page-loading";
-import { canEditTickets } from "@/lib/rbac";
+import { canEditTickets, canManageMembers } from "@/lib/rbac";
 import { listEpicOptions, listSprints, listWorkspaceTags } from "@/lib/tickets/data";
 import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
 
@@ -33,6 +33,7 @@ async function WorkspaceGate({
   if (!workspace) notFound();
 
   const canCreate = canEditTickets(workspace.role) && !workspace.archived_at;
+  const canInvite = canManageMembers(workspace.role) && !workspace.archived_at;
   const createProps = canCreate
     ? await loadCreateProps(workspace.id)
     : undefined;
@@ -42,6 +43,7 @@ async function WorkspaceGate({
       <WorkspaceNav
         slug={workspace.slug}
         canCreate={canCreate}
+        canInvite={canInvite}
         createProps={createProps}
       />
       {workspace.archived_at ? (
