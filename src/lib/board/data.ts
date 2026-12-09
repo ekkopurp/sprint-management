@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
 import type {
   BacklogCandidate,
   BoardTicket,
@@ -11,8 +12,9 @@ export const BOARD_TICKET_LIMIT = 500;
 export const BACKLOG_CANDIDATE_LIMIT = 100;
 
 const SPRINT_COLUMNS = "id, name, goal, status, starts_on, ends_on, created_at";
+/** No assignee embed — loaded separately so a missing junction cannot blank the board. */
 const BOARD_COLUMNS =
-  "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, assignee_id, epic_id";
+  "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, epic_id";
 
 /** Every non-archived sprint: active first, then planned, then completed (newest first). */
 export async function listSprintRecords(workspaceId: string): Promise<SprintRecord[]> {
@@ -46,7 +48,7 @@ export async function getSprintRecord(
 export async function listBoardTickets(
   workspaceId: string,
   sprintId: string,
-): Promise<{ tickets: BoardTicket[]; truncated: boolean }> {
+): Promise<{ tickets: BoardTicket[]; truncated: boolean; assigneesUnavailable: boolean }> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("tickets")
@@ -57,10 +59,21 @@ export async function listBoardTickets(
     .order("position", { ascending: true })
     .order("number", { ascending: true })
     .limit(BOARD_TICKET_LIMIT + 1);
-  const rows = (data ?? []) as BoardTicket[];
+  const rows = ((data ?? []) as Omit<BoardTicket, "assignee_ids">[]).slice(
+    0,
+    BOARD_TICKET_LIMIT,
+  );
+  const { byTicketId, unavailable } = await loadAssigneeIdsByTicket(
+    supabase,
+    rows.map((r) => r.id),
+  );
   return {
-    tickets: rows.slice(0, BOARD_TICKET_LIMIT),
-    truncated: rows.length > BOARD_TICKET_LIMIT,
+    tickets: rows.map((row) => ({
+      ...row,
+      assignee_ids: byTicketId.get(row.id) ?? [],
+    })),
+    truncated: (data ?? []).length > BOARD_TICKET_LIMIT,
+    assigneesUnavailable: unavailable,
   };
 }
 

@@ -18,7 +18,7 @@ export function friendlyError(message: string): string {
   if (message.includes("epics_description_length")) {
     return "The epic description is too long.";
   }
-  if (message.includes("epics_color_format")) {
+  if (message.includes("epics_color_format") || message.includes("tags_color_format")) {
     return "Choose a colour from the list.";
   }
   if (message.includes("violates check constraint")) {

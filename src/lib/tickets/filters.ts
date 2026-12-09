@@ -8,6 +8,7 @@ import {
 } from "@/lib/tickets/options";
 
 export const SORT_OPTIONS = [
+  { value: "manual", label: "Manual order (drag)" },
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
   { value: "updated", label: "Recently updated" },
@@ -82,7 +83,7 @@ export function parseTicketFilters(params: RawSearchParams): TicketFilters {
           ? sprint
           : "any",
     archived: first(params.archived) === "1",
-    sort: SORT_OPTIONS.some((o) => o.value === sort) ? (sort as TicketSort) : "newest",
+    sort: SORT_OPTIONS.some((o) => o.value === sort) ? (sort as TicketSort) : "manual",
   };
 }
 

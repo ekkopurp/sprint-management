@@ -1,8 +1,9 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { TagPicker } from "@/components/backlog/tag-picker";
 import { FormMessage } from "@/components/ui/form-message";
-import { inputClass, primaryButtonClass } from "@/components/ui/styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
@@ -15,7 +16,13 @@ import {
   sizeLabel,
 } from "@/lib/tickets/options";
 import { DESCRIPTION_MAX, TITLE_MAX } from "@/lib/tickets/validate";
-import type { BacklogTicket, EpicOption, MemberRow, SprintOption } from "@/types/app";
+import type {
+  BacklogTicket,
+  EpicOption,
+  MemberRow,
+  SprintOption,
+  TagOption,
+} from "@/types/app";
 
 type Props = {
   mode: "create" | "edit";
@@ -23,8 +30,14 @@ type Props = {
   members: MemberRow[];
   sprints: SprintOption[];
   epics: EpicOption[];
+  tags?: TagOption[];
+  tagsUnavailable?: boolean;
   ticket?: BacklogTicket;
-  tagNames?: string;
+  /** Modal create flow: Save and Close / Save and Add Another. */
+  variant?: "page" | "modal";
+  onRequestClose?: () => void;
+  /** Disambiguate field ids when multiple forms can mount. */
+  formIdPrefix?: string;
 };
 
 const labelClass = "text-sm font-medium text-[var(--ink)]";
@@ -35,20 +48,33 @@ export function TicketForm({
   members,
   sprints,
   epics,
+  tags = [],
+  tagsUnavailable = false,
   ticket,
-  tagNames = "",
+  variant = "page",
+  onRequestClose,
+  formIdPrefix,
 }: Props) {
   const [state, action, pending] = useActionState(
     mode === "create" ? createTicketAction : updateTicketAction,
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const id = (name: string) => `ticket-${mode}-${name}`;
+  const saveModeRef = useRef<"close" | "another">("close");
+  const [pickerKey, setPickerKey] = useState(0);
+  const prefix = formIdPrefix ?? `ticket-${mode}`;
+  const id = (name: string) => `${prefix}-${name}`;
 
-  // Keep what was typed when something goes wrong; clear the form only after a new ticket is saved.
+  // Keep what was typed when something goes wrong; clear / close only after a successful create.
   useEffect(() => {
-    if (mode === "create" && state?.success) formRef.current?.reset();
-  }, [mode, state]);
+    if (mode !== "create" || !state?.success) return;
+    if (variant === "modal" && saveModeRef.current === "close") {
+      onRequestClose?.();
+      return;
+    }
+    formRef.current?.reset();
+    setPickerKey((k) => k + 1);
+  }, [mode, state, variant, onRequestClose]);
 
   // Archived epics cannot be picked, except the one this ticket already has (kept as is).
   const epicChoices = epics.filter((e) => !e.archived || e.id === ticket?.epic_id);
@@ -154,23 +180,38 @@ export function TicketForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id("assignee")} className={labelClass}>
-            Assignee
-          </label>
-          <select
-            id={id("assignee")}
-            name="assignee_id"
-            defaultValue={ticket?.assignee_id ?? ""}
-            className={inputClass}
+        <div className="flex flex-col gap-1.5 sm:col-span-1">
+          <span className={labelClass} id={id("assignees-label")}>
+            Assignees{" "}
+            <span className="font-normal text-[var(--muted)]">(optional)</span>
+          </span>
+          <div
+            role="group"
+            aria-labelledby={id("assignees-label")}
+            className="flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-md border border-[var(--border)] bg-white px-3 py-2"
           >
-            <option value="">Unassigned</option>
-            {members.map((member) => (
-              <option key={member.user_id} value={member.user_id}>
-                {memberLabel(member)}
-              </option>
-            ))}
-          </select>
+            {members.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">No members yet.</p>
+            ) : (
+              members.map((member) => {
+                const checked = ticket?.assignee_ids.includes(member.user_id) ?? false;
+                return (
+                  <label
+                    key={member.user_id}
+                    className="flex cursor-pointer items-center gap-2 text-sm text-[var(--ink)]"
+                  >
+                    <input
+                      type="checkbox"
+                      name="assignee_ids"
+                      value={member.user_id}
+                      defaultChecked={checked}
+                    />
+                    {memberLabel(member)}
+                  </label>
+                );
+              })
+            )}
+          </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={id("sprint")} className={labelClass}>
@@ -211,28 +252,54 @@ export function TicketForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={id("tags")} className={labelClass}>
-          Tags <span className="font-normal text-[var(--muted)]">(separate with commas)</span>
-        </label>
-        <input
-          id={id("tags")}
-          name="tags"
-          defaultValue={tagNames}
-          placeholder="frontend, urgent"
-          className={inputClass}
-        />
+        <span className={labelClass} id={id("tags-label")}>
+          Tags <span className="font-normal text-[var(--muted)]">(optional)</span>
+        </span>
+        <div aria-labelledby={id("tags-label")}>
+          <TagPicker
+            key={pickerKey}
+            availableTags={tags}
+            selectedTagIds={ticket?.tag_ids ?? []}
+            unavailable={tagsUnavailable}
+          />
+        </div>
       </div>
 
       <FormMessage state={state} />
-      <div>
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending
-            ? "Saving…"
-            : mode === "create"
-              ? "Create ticket"
-              : "Save changes"}
-        </button>
-      </div>
+      {mode === "create" && variant === "modal" ? (
+        <div className="flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+          <button
+            type="submit"
+            disabled={pending}
+            className={primaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "close";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Close"}
+          </button>
+          <button
+            type="submit"
+            disabled={pending}
+            className={secondaryButtonClass}
+            onClick={() => {
+              saveModeRef.current = "another";
+            }}
+          >
+            {pending ? "Saving…" : "Save and Add Another"}
+          </button>
+        </div>
+      ) : (
+        <div>
+          <button type="submit" disabled={pending} className={primaryButtonClass}>
+            {pending
+              ? "Saving…"
+              : mode === "create"
+                ? "Create ticket"
+                : "Save changes"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

@@ -268,7 +268,7 @@ async function Epic({
                   <th scope="col" className="px-3 py-2 font-medium">Stage</th>
                   <th scope="col" className="px-3 py-2 font-medium">Sprint</th>
                   <th scope="col" className="px-3 py-2 font-medium">Size</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Assignee</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Assignees</th>
                   {canChangeTickets ? (
                     <th scope="col" className="px-3 py-2 font-medium">
                       <span className="sr-only">Actions</span>
@@ -312,9 +312,10 @@ async function Epic({
                     </td>
                     <td className="px-3 py-2"><SizeBadge size={ticket.size} /></td>
                     <td className="px-3 py-2 text-[var(--ink)]">
-                      {ticket.assignee_id && assigneeName.get(ticket.assignee_id) ? (
-                        assigneeName.get(ticket.assignee_id)
-                      ) : (
+                      {ticket.assignee_ids
+                        .map((id) => assigneeName.get(id))
+                        .filter((name): name is string => Boolean(name))
+                        .join(", ") || (
                         <span className="text-[var(--muted)]">Unassigned</span>
                       )}
                     </td>

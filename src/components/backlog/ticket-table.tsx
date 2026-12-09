@@ -44,7 +44,7 @@ export function TicketTable({
             <th scope="col" className="px-3 py-2 font-medium">Type</th>
             <th scope="col" className="px-3 py-2 font-medium">Priority</th>
             <th scope="col" className="px-3 py-2 font-medium">Size</th>
-            <th scope="col" className="px-3 py-2 font-medium">Assignee</th>
+            <th scope="col" className="px-3 py-2 font-medium">Assignees</th>
             <th scope="col" className="px-3 py-2 font-medium">Sprint</th>
             {canEdit ? (
               <th scope="col" className="px-3 py-2 font-medium">
@@ -55,7 +55,9 @@ export function TicketTable({
         </thead>
         <tbody className="divide-y divide-[var(--border)]">
           {tickets.map((ticket) => {
-            const assignee = ticket.assignee_id ? memberById.get(ticket.assignee_id) : null;
+            const assignees = ticket.assignee_ids
+              .map((id) => memberById.get(id))
+              .filter((m): m is NonNullable<typeof m> => Boolean(m));
             const sprint = ticket.sprint_id ? sprintById.get(ticket.sprint_id) : null;
             const epic = ticket.epic_id ? epicById.get(ticket.epic_id) : null;
             const ticketTags = ticket.tag_ids
@@ -84,7 +86,7 @@ export function TicketTable({
                         </Link>
                       ) : null}
                       {ticketTags.map((tag) => (
-                        <TagChip key={tag.id} name={tag.name} />
+                        <TagChip key={tag.id} name={tag.name} color={tag.color} />
                       ))}
                     </div>
                   ) : null}
@@ -93,7 +95,11 @@ export function TicketTable({
                 <td className="px-3 py-2"><PriorityBadge priority={ticket.priority} /></td>
                 <td className="px-3 py-2"><SizeBadge size={ticket.size} /></td>
                 <td className="px-3 py-2 text-[var(--ink)]">
-                  {assignee ? memberLabel(assignee) : <span className="text-[var(--muted)]">Unassigned</span>}
+                  {assignees.length ? (
+                    assignees.map((a) => memberLabel(a)).join(", ")
+                  ) : (
+                    <span className="text-[var(--muted)]">Unassigned</span>
+                  )}
                 </td>
                 <td className="px-3 py-2">
                   {canEdit && !ticket.archived_at ? (

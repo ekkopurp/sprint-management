@@ -14,21 +14,28 @@
  * Phase 6: set CRON_SECRET on Vercel for /api/cron/expire-invites.
  * Full map: docs/env-and-hosting.md.
  */
+
+/** Trim, strip wrapping quotes / CR from .env values; treat blank as missing. */
+function readEnv(...names: string[]): string {
+  for (const name of names) {
+    const raw = process.env[name];
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim().replace(/^['"]|['"]$/g, "").trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
 export function getSupabaseUrl(): string {
-  const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL ?? "";
-  return url;
+  return readEnv("NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL");
 }
 
 export function getSupabaseAnonKey(): string {
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.SUPABASE_ANON_KEY ??
-    "";
-  return key;
+  // New Supabase "publishable" keys work here; legacy JWT anon keys still work.
+  return readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY");
 }
 
 /** Server-only. Never import this into client components. */
 export function getSupabaseServiceRoleKey(): string {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  return readEnv("SUPABASE_SERVICE_ROLE_KEY");
 }

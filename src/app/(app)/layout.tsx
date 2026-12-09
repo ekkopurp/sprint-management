@@ -10,7 +10,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div
         id="main-content"
         tabIndex={-1}
-        className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8 outline-none sm:px-6"
+        className="flex w-full flex-1 flex-col px-3 py-6 outline-none sm:px-4 lg:px-5"
       >
         {children}
       </div>

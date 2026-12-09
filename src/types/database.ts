@@ -255,6 +255,11 @@ export interface Database {
         Insert: { ticket_id: string; tag_id: string };
         Update: Partial<Database["public"]["Tables"]["ticket_tags"]["Insert"]>;
       };
+      ticket_assignees: {
+        Row: { ticket_id: string; user_id: string; created_at: string };
+        Insert: { ticket_id: string; user_id: string; created_at?: string };
+        Update: Partial<Database["public"]["Tables"]["ticket_assignees"]["Insert"]>;
+      };
       comments: {
         Row: {
           id: string;

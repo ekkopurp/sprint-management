@@ -1,5 +1,6 @@
 import { toEpicTotals, type EpicProgressRow } from "@/lib/epics/rules";
 import { createClient } from "@/lib/supabase/server";
+import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
 import type { BacklogCandidate, EpicRecord, EpicTicket, EpicTotals } from "@/types/app";
 
 export const EPIC_TICKET_LIMIT = 500;
@@ -83,20 +84,33 @@ export async function epicTotals(
 export async function listEpicTickets(
   workspaceId: string,
   epicId: string,
-): Promise<{ tickets: EpicTicket[]; truncated: boolean }> {
+): Promise<{ tickets: EpicTicket[]; truncated: boolean; assigneesUnavailable: boolean }> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("tickets")
-    .select("id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, assignee_id")
+    .select(
+      "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id",
+    )
     .eq("workspace_id", workspaceId)
     .eq("epic_id", epicId)
     .is("archived_at", null)
     .order("number", { ascending: true })
     .limit(EPIC_TICKET_LIMIT + 1);
-  const rows = (data ?? []) as EpicTicket[];
+  const rows = ((data ?? []) as Omit<EpicTicket, "assignee_ids">[]).slice(
+    0,
+    EPIC_TICKET_LIMIT,
+  );
+  const { byTicketId, unavailable } = await loadAssigneeIdsByTicket(
+    supabase,
+    rows.map((r) => r.id),
+  );
   return {
-    tickets: rows.slice(0, EPIC_TICKET_LIMIT),
-    truncated: rows.length > EPIC_TICKET_LIMIT,
+    tickets: rows.map((row) => ({
+      ...row,
+      assignee_ids: byTicketId.get(row.id) ?? [],
+    })),
+    truncated: (data ?? []).length > EPIC_TICKET_LIMIT,
+    assigneesUnavailable: unavailable,
   };
 }
 

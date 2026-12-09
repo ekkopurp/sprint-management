@@ -1,25 +1,59 @@
 import { createClient } from "@/lib/supabase/server";
+import { listSprintRecords } from "@/lib/board/data";
+import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
+import { loadTagIdsByTicket, toTagOption } from "@/lib/tickets/tags";
 import type { TicketFilters } from "@/lib/tickets/filters";
 import type {
   BacklogTicket,
   CommentRow,
   EpicOption,
   SprintOption,
+  SprintRecord,
   TagOption,
 } from "@/types/app";
 
 export const TICKET_LIST_LIMIT = 300;
 
+/** Ticket columns only — assignees/tags are loaded separately so a missing junction cannot blank the backlog. */
 const TICKET_COLUMNS =
-  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, assignee_id, reporter_id, archived_at, created_at, updated_at, ticket_tags(tag_id)";
+  "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, reporter_id, position, archived_at, created_at, updated_at";
 
-type TicketQueryRow = Omit<BacklogTicket, "tag_ids"> & {
-  ticket_tags: { tag_id: string }[] | null;
+type TicketQueryRow = Omit<BacklogTicket, "tag_ids" | "assignee_ids">;
+
+function toBacklogTicketBase(row: TicketQueryRow): BacklogTicket {
+  return {
+    ...row,
+    tag_ids: [],
+    assignee_ids: [],
+  };
+}
+
+export type TicketListResult = {
+  tickets: BacklogTicket[];
+  truncated: boolean;
+  /** True when assignee chips could not be loaded (missing table / schema cache). */
+  assigneesUnavailable: boolean;
+  /** True when tag chips could not be loaded (missing table / schema cache). */
+  tagsUnavailable: boolean;
 };
 
-function toBacklogTicket(row: TicketQueryRow): BacklogTicket {
-  const { ticket_tags, ...rest } = row;
-  return { ...rest, tag_ids: (ticket_tags ?? []).map((t) => t.tag_id) };
+async function withAssigneesAndTags(tickets: BacklogTicket[]): Promise<TicketListResult> {
+  const supabase = await createClient();
+  const ids = tickets.map((t) => t.id);
+  const [assignees, tags] = await Promise.all([
+    loadAssigneeIdsByTicket(supabase, ids),
+    loadTagIdsByTicket(supabase, ids),
+  ]);
+  return {
+    tickets: tickets.map((t) => ({
+      ...t,
+      assignee_ids: assignees.byTicketId.get(t.id) ?? [],
+      tag_ids: tags.byTicketId.get(t.id) ?? [],
+    })),
+    truncated: false,
+    assigneesUnavailable: assignees.unavailable,
+    tagsUnavailable: tags.unavailable,
+  };
 }
 
 /** Every non-archived sprint, newest first (callers decide which are assignable). */
@@ -34,6 +68,55 @@ export async function listSprints(
     .is("archived_at", null)
     .order("created_at", { ascending: false });
   return (data ?? []) as SprintOption[];
+}
+
+/**
+ * Upcoming (planned) sprints for the Backlog split view: newest created at the top.
+ * Empty sprints are included so they stay visible as drop targets.
+ */
+export async function listPlannedSprints(
+  workspaceId: string,
+): Promise<SprintRecord[]> {
+  const all = await listSprintRecords(workspaceId);
+  return all
+    .filter((s) => s.status === "planned")
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+}
+
+/**
+ * Open tickets that belong on the Backlog split view: general backlog (no sprint)
+ * plus tickets already in a planned sprint. Active/completed sprint tickets live on Board.
+ */
+export async function listPlanningTickets(
+  workspaceId: string,
+  filters: TicketFilters,
+  plannedSprintIds: readonly string[],
+): Promise<TicketListResult> {
+  // Scope "any" / "in_sprint" to backlog + planned only so active board tickets do not
+  // crowd out the 300-row limit.
+  if (filters.sprint === "any" || filters.sprint === "in_sprint") {
+    const scoped: TicketFilters = { ...filters, archived: false, sprint: "any" };
+    const { tickets, truncated, assigneesUnavailable, tagsUnavailable } = await listTickets(
+      workspaceId,
+      scoped,
+    );
+    const planned = new Set(plannedSprintIds);
+    const visible = tickets.filter(
+      (t) =>
+        t.sprint_id === null ||
+        (t.sprint_id !== null && planned.has(t.sprint_id)),
+    );
+    return {
+      tickets:
+        filters.sprint === "in_sprint"
+          ? visible.filter((t) => t.sprint_id !== null)
+          : visible,
+      truncated,
+      assigneesUnavailable,
+      tagsUnavailable,
+    };
+  }
+  return listTickets(workspaceId, { ...filters, archived: false });
 }
 
 /** Every epic, open ones first (A to Z), then archived ones. Pickers hide the archived ones. */
@@ -59,31 +142,94 @@ export async function listEpicOptions(workspaceId: string): Promise<EpicOption[]
   return [...options.filter((e) => !e.archived), ...options.filter((e) => e.archived)];
 }
 
-export async function listWorkspaceTags(workspaceId: string): Promise<TagOption[]> {
+export type WorkspaceTagsResult = {
+  tags: TagOption[];
+  unavailable: boolean;
+};
+
+export async function listWorkspaceTags(
+  workspaceId: string,
+): Promise<WorkspaceTagsResult> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("tags")
-    .select("id, name")
+    .select("id, name, color")
     .eq("workspace_id", workspaceId)
     .is("archived_at", null)
     .order("name");
-  return (data ?? []) as TagOption[];
+  if (error) return { tags: [], unavailable: true };
+  return {
+    tags: (data ?? []).map((row) =>
+      toTagOption(row as { id: string; name: string; color: string | null }),
+    ),
+    unavailable: false,
+  };
 }
 
 export async function listTickets(
   workspaceId: string,
   filters: TicketFilters,
-): Promise<{ tickets: BacklogTicket[]; truncated: boolean }> {
+): Promise<TicketListResult> {
   const supabase = await createClient();
 
   let tagTicketIds: string[] | null = null;
+  let tagFilterUnavailable = false;
   if (filters.tag) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("ticket_tags")
       .select("ticket_id")
       .eq("tag_id", filters.tag);
-    tagTicketIds = (data ?? []).map((row) => row.ticket_id as string);
-    if (tagTicketIds.length === 0) return { tickets: [], truncated: false };
+    if (error) {
+      tagFilterUnavailable = true;
+    } else {
+      tagTicketIds = (data ?? []).map((row) => row.ticket_id as string);
+      if (tagTicketIds.length === 0) {
+        return {
+          tickets: [],
+          truncated: false,
+          assigneesUnavailable: false,
+          tagsUnavailable: false,
+        };
+      }
+    }
+  }
+
+  let assigneeFilterUnavailable = false;
+  /** Ticket ids that currently have at least one assignee (for the "unassigned" filter). */
+  let assignedTicketIds: string[] | null = null;
+  /** Narrow to these ticket ids when filtering by a specific member. */
+  let onlyTicketIds: string[] | null = null;
+
+  if (filters.assignee === "unassigned") {
+    const { data: assigned, error } = await supabase
+      .from("ticket_assignees")
+      .select("ticket_id");
+    if (error) {
+      // Table missing: show every ticket (chips unavailable; all look unassigned).
+      assigneeFilterUnavailable = true;
+    } else {
+      assignedTicketIds = [
+        ...new Set((assigned ?? []).map((row) => row.ticket_id as string)),
+      ];
+    }
+  } else if (filters.assignee !== "any") {
+    const { data: assigned, error } = await supabase
+      .from("ticket_assignees")
+      .select("ticket_id")
+      .eq("user_id", filters.assignee);
+    if (error) {
+      assigneeFilterUnavailable = true;
+    } else {
+      onlyTicketIds = (assigned ?? []).map((row) => row.ticket_id as string);
+      if (onlyTicketIds.length === 0) {
+        return {
+          tickets: [],
+          truncated: false,
+          assigneesUnavailable: false,
+          tagsUnavailable: false,
+        };
+      }
+    }
   }
 
   let query = supabase
@@ -100,8 +246,7 @@ export async function listTickets(
   if (filters.size === "none") query = query.is("size", null);
   else if (filters.size) query = query.eq("size", filters.size);
 
-  if (filters.assignee === "unassigned") query = query.is("assignee_id", null);
-  else if (filters.assignee !== "any") query = query.eq("assignee_id", filters.assignee);
+  if (onlyTicketIds) query = query.in("id", onlyTicketIds);
 
   if (filters.epic === "none") query = query.is("epic_id", null);
   else if (filters.epic !== "any") query = query.eq("epic_id", filters.epic);
@@ -120,6 +265,11 @@ export async function listTickets(
   }
 
   switch (filters.sort) {
+    case "manual":
+      query = query
+        .order("position", { ascending: true })
+        .order("number", { ascending: true });
+      break;
     case "oldest":
       query = query.order("number", { ascending: true });
       break;
@@ -149,10 +299,22 @@ export async function listTickets(
   }
 
   const { data } = await query.limit(TICKET_LIST_LIMIT + 1);
-  const rows = (data ?? []) as unknown as TicketQueryRow[];
+  let tickets = ((data ?? []) as unknown as TicketQueryRow[]).map(toBacklogTicketBase);
+
+  // Unassigned filter: drop tickets that have any assignee row (when table exists).
+  if (filters.assignee === "unassigned" && assignedTicketIds?.length) {
+    const assigned = new Set(assignedTicketIds);
+    tickets = tickets.filter((t) => !assigned.has(t.id));
+  }
+
+  const truncated = tickets.length > TICKET_LIST_LIMIT;
+  const page = tickets.slice(0, TICKET_LIST_LIMIT);
+  const attached = await withAssigneesAndTags(page);
   return {
-    tickets: rows.slice(0, TICKET_LIST_LIMIT).map(toBacklogTicket),
-    truncated: rows.length > TICKET_LIST_LIMIT,
+    tickets: attached.tickets,
+    truncated,
+    assigneesUnavailable: attached.assigneesUnavailable || assigneeFilterUnavailable,
+    tagsUnavailable: attached.tagsUnavailable || tagFilterUnavailable,
   };
 }
 
@@ -167,7 +329,10 @@ export async function getTicketByNumber(
     .eq("workspace_id", workspaceId)
     .eq("number", ticketNumber)
     .maybeSingle();
-  return data ? toBacklogTicket(data as unknown as TicketQueryRow) : null;
+  if (!data) return null;
+  const base = toBacklogTicketBase(data as unknown as TicketQueryRow);
+  const { tickets } = await withAssigneesAndTags([base]);
+  return tickets[0] ?? base;
 }
 
 type CommentQueryRow = {
