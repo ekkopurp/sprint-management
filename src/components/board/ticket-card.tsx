@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { EpicChip } from "@/components/epics/epic-chip";
-import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
+import { PriorityBar } from "@/components/backlog/backlog-ticket-preview";
+import { SizeBadge, TypeBadge } from "@/components/backlog/badges";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
 import { AvatarChipList, type AvatarPerson } from "@/components/ui/avatar-chip";
 import { inputClass } from "@/components/ui/styles";
@@ -44,10 +45,11 @@ export function TicketCard({
       draggable={draggable}
       onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
-      className={`rounded-md border border-[var(--border)] bg-white p-3 shadow-sm ${
+      className={`relative overflow-hidden rounded-md border border-[var(--border)] bg-white py-3 pl-4 pr-3 shadow-sm ${
         draggable ? "cursor-grab active:cursor-grabbing" : ""
       } ${dragging ? "opacity-40" : ""}`}
     >
+      <PriorityBar priority={ticket.priority} />
       <p className="break-words text-sm font-medium leading-snug text-[var(--ink)]">
         <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
         <Link
@@ -60,7 +62,6 @@ export function TicketCard({
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <TypeBadge type={ticket.ticket_type} />
-        <PriorityBadge priority={ticket.priority} />
         <SizeBadge size={ticket.size} />
       </div>
       {epic ? (
