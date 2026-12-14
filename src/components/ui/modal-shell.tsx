@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /** Near-full-screen dialog with dimmed backdrop. Escape / backdrop click closes. */
 export function ModalShell({
@@ -32,9 +33,9 @@ export function ModalShell({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-stretch justify-center p-3 sm:p-6">
       <button
         type="button"
@@ -64,6 +65,7 @@ export function ModalShell({
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

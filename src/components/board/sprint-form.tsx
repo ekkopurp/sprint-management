@@ -17,21 +17,29 @@ export function SprintForm({
   mode,
   workspaceSlug,
   sprint,
+  onSaved,
 }: {
   mode: "create" | "edit";
   workspaceSlug: string;
   sprint?: SprintRecord;
+  /** Called after a successful save, so a dialog can close. */
+  onSaved?: () => void;
 }) {
   const [state, action, pending] = useActionState(
     mode === "create" ? createSprintWithDetailsAction : updateSprintAction,
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
-  const id = (name: string) => `sprint-${mode}-${name}`;
+  const id = (name: string) => `sprint-${mode}-${sprint?.id ?? "new"}-${name}`;
 
   useEffect(() => {
-    if (mode === "create" && state?.success) formRef.current?.reset();
-  }, [mode, state]);
+    if (!state?.success) return;
+    if (onSaved) {
+      onSaved();
+      return;
+    }
+    if (mode === "create") formRef.current?.reset();
+  }, [mode, state, onSaved]);
 
   return (
     <form

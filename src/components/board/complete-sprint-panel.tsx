@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, primaryButtonClass } from "@/components/ui/styles";
 import { completeSprintAction } from "@/lib/actions/sprint-actions";
@@ -20,12 +20,15 @@ export function CompleteSprintPanel({
   sprintName,
   unfinished,
   otherSprints,
+  onCompleted,
 }: {
   workspaceSlug: string;
   sprintId: string;
   sprintName: string;
   unfinished: { id: string; number: number; title: string }[];
   otherSprints: { id: string; name: string; status: SprintStatus }[];
+  /** Called after the sprint is completed, so a dialog can close. */
+  onCompleted?: () => void;
 }) {
   const [state, action, pending] = useActionState(completeSprintAction, null);
   const [choice, setChoice] = useState<Choice>("");
@@ -34,18 +37,18 @@ export function CompleteSprintPanel({
   const hasUnfinished = unfinished.length > 0;
   const ready = !hasUnfinished || choice === "backlog" || choice === "leave" || (choice === "sprint" && target !== "");
 
+  useEffect(() => {
+    if (state?.success) onCompleted?.();
+  }, [state, onCompleted]);
+
   return (
-    <details className="rounded-md border border-[var(--border)] bg-white">
-      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-[var(--ink)]">
-        Complete sprint
-      </summary>
-      <form
+    <form
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           startTransition(() => action(data));
         }}
-        className="flex flex-col gap-3 border-t border-[var(--border)] p-3"
+        className="flex flex-col gap-3"
       >
         <input type="hidden" name="workspace_slug" value={workspaceSlug} />
         <input type="hidden" name="sprint_id" value={sprintId} />
@@ -144,7 +147,6 @@ export function CompleteSprintPanel({
             {pending ? "Completing…" : "Complete sprint"}
           </button>
         </div>
-      </form>
-    </details>
+    </form>
   );
 }
