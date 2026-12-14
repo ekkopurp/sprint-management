@@ -25,6 +25,12 @@ async function BoardIndex({
   searchParams: Promise<RawSearchParams>;
 }) {
   const { workspaceSlug } = await params;
-  const { epic } = await searchParams;
-  return <SprintBoardScreen workspaceSlug={workspaceSlug} epicRaw={epic} />;
+  const { epic, assignee } = await searchParams;
+  return (
+    <SprintBoardScreen
+      workspaceSlug={workspaceSlug}
+      epicRaw={epic}
+      assigneeRaw={assignee}
+    />
+  );
 }
