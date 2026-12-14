@@ -9,14 +9,21 @@ export function BoardEpicFilterForm({
   basePath,
   epics,
   current,
+  assigneeId = null,
   compact = false,
 }: {
   basePath: string;
   epics: EpicOption[];
   current: BoardEpicFilter;
+  /** Keep an assignee filter in the URL when the epic filter changes. */
+  assigneeId?: string | null;
   /** One short row for the board toolbar. */
   compact?: boolean;
 }) {
+  const clearHref = assigneeId
+    ? `${basePath}?assignee=${encodeURIComponent(assigneeId)}`
+    : basePath;
+
   return (
     <form
       method="get"
@@ -24,6 +31,7 @@ export function BoardEpicFilterForm({
       aria-label="Filter board by epic"
       className={compact ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-end gap-2"}
     >
+      {assigneeId ? <input type="hidden" name="assignee" value={assigneeId} /> : null}
       <div className={compact ? "contents" : "flex flex-col gap-1"}>
         <label
           htmlFor="board-epic"
@@ -53,7 +61,7 @@ export function BoardEpicFilterForm({
         Filter
       </button>
       {current !== "any" ? (
-        <Link href={basePath} className="text-sm underline">
+        <Link href={clearHref} className="text-sm underline">
           Clear
         </Link>
       ) : null}
