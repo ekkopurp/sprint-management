@@ -8,15 +8,15 @@ import type { BacklogTicket, MemberRow, TagOption } from "@/types/app";
 import type { TicketPriority } from "@/types/database";
 
 const PRIORITY_BAR: Record<TicketPriority, string> = {
-  high: "bg-red-500",
-  medium: "bg-amber-400",
-  low: "bg-teal-500",
+  high: "bg-red-600",
+  medium: "bg-yellow-400",
+  low: "bg-green-600",
 };
 
-/** Left-edge priority color; gray when priority is missing. */
+/** Left-edge priority line: red, yellow, green, or grey when unassigned. */
 export function PriorityBar({ priority }: { priority: TicketPriority | null | undefined }) {
-  const color = priority ? PRIORITY_BAR[priority] : "bg-slate-300";
-  const label = priority ? TICKET_PRIORITY_LABELS[priority] : "No priority";
+  const color = priority ? PRIORITY_BAR[priority] : "bg-slate-400";
+  const label = priority ? TICKET_PRIORITY_LABELS[priority] : "Unassigned";
   return (
     <span
       aria-label={`Priority: ${label}`}
