@@ -34,8 +34,21 @@ export type SprintLane = {
   unfinished: { id: string; number: number; title: string }[];
 };
 
-const COL_REM = 16;
+/** Seven default stages share the board. More stages scroll at that same column size. */
+const COLUMNS_THAT_FIT = 7;
 const GAP_REM = 0.75;
+const PAD_REM = 1.5;
+
+/**
+ * Width of the column grid inside the board scroller (`100cqi`).
+ * Up to seven columns fill the window. Extra columns keep that size and scroll.
+ */
+function columnGridWidth(count: number): string {
+  if (count <= COLUMNS_THAT_FIT) return "100%";
+  const fittedGaps = (COLUMNS_THAT_FIT - 1) * GAP_REM;
+  const extraGaps = (count - 1) * GAP_REM;
+  return `calc((100cqi - ${PAD_REM + fittedGaps}rem) * ${count} / ${COLUMNS_THAT_FIT} + ${extraGaps + PAD_REM}rem)`;
+}
 
 /**
  * One kanban for every open sprint. Column headers stay pinned; each sprint is a
@@ -80,10 +93,7 @@ export function SprintBoard({
   const stageName = new Map(stages.map((stage) => [stage.id, stage.name]));
   const laneById = new Map(lanes.map((lane) => [lane.sprint.id, lane]));
   const count = columns.length;
-  const boardWidth =
-    count === 0
-      ? "100%"
-      : `max(100%, ${count * COL_REM + Math.max(0, count - 1) * GAP_REM}rem)`;
+  const boardWidth = columnGridWidth(count);
 
   useEffect(() => {
     const id = window.location.hash.replace(/^#/, "");
@@ -195,24 +205,27 @@ export function SprintBoard({
       </p>
 
       <div
-        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-[var(--border)] bg-[var(--surface)] [container-type:inline-size]"
+        className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-[var(--border)] bg-[var(--surface)] [container-type:inline-size]"
         data-testid="board"
       >
         <div
           className="grid gap-x-3 px-3 pb-3"
           style={{
             width: boardWidth,
-            gridTemplateColumns: `repeat(${count}, minmax(${COL_REM}rem, 1fr))`,
+            gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`,
           }}
         >
           <div
-            className="sticky top-0 z-30 col-span-full grid h-14 items-center border-b border-[var(--border)] bg-[var(--surface)]"
+            className="sticky top-0 z-30 col-span-full grid h-16 items-center border-b border-[var(--border)] bg-[var(--surface)]"
             style={{ gridTemplateColumns: "subgrid" }}
           >
             {columns.map((column) => (
               <div key={column.stage.id} className="min-w-0 px-0.5">
-                <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-white px-3 shadow-sm">
-                  <h3 className="truncate text-sm font-medium text-[var(--ink)]">
+                <div className="flex h-14 flex-col justify-center rounded-md border border-[var(--border)] bg-white px-2 py-1 shadow-sm">
+                  <h3
+                    className="line-clamp-2 text-sm font-medium leading-tight text-[var(--ink)]"
+                    title={column.stage.name}
+                  >
                     {column.stage.name}
                     <span className="ml-1 font-normal text-[var(--muted)]">
                       ({column.tickets.length})
@@ -223,7 +236,7 @@ export function SprintBoard({
                       </span>
                     ) : null}
                   </h3>
-                  <p className="shrink-0 text-xs text-[var(--muted)]" data-testid="column-count">
+                  <p className="text-xs text-[var(--muted)]" data-testid="column-count">
                     {column.points} pts
                   </p>
                 </div>
@@ -253,7 +266,7 @@ export function SprintBoard({
               >
                 <header
                   id={`sprint-${lane.sprint.id}`}
-                  className="sticky top-14 left-3 z-20 col-span-full flex min-h-12 w-[calc(100cqi-1.5rem)] scroll-mt-14 items-center justify-self-start gap-2 border-b border-[var(--border)] bg-white px-2"
+                  className="sticky top-16 left-3 z-20 col-span-full flex min-h-12 w-[calc(100cqi-1.5rem)] scroll-mt-16 items-center justify-self-start gap-2 border-b border-[var(--border)] bg-white px-2"
                 >
                   <button
                     type="button"

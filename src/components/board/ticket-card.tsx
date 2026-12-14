@@ -48,7 +48,7 @@ export function TicketCard({
         draggable ? "cursor-grab active:cursor-grabbing" : ""
       } ${dragging ? "opacity-40" : ""}`}
     >
-      <p className="text-sm font-medium leading-snug text-[var(--ink)]">
+      <p className="break-words text-sm font-medium leading-snug text-[var(--ink)]">
         <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
         <Link
           href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
@@ -84,7 +84,7 @@ export function TicketCard({
                 <select
                   aria-label={`Stage for ticket #${ticket.number}`}
                   value={ticket.stage_id}
-                  className={`${inputClass} py-1`}
+                  className={`${inputClass} w-full min-w-0 max-w-full py-1`}
                   onChange={(event) => onStageChange(ticket.id, event.target.value)}
                 >
                   {stages.map((stage) => (

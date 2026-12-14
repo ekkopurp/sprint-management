@@ -30,7 +30,7 @@ export function SprintMoveForm({
         aria-label={`Sprint for ticket #${ticketNumber}`}
         value={currentSprintId ?? ""}
         disabled={pending}
-        className={`${inputClass} max-w-[11rem] py-1`}
+        className={`${inputClass} w-full min-w-0 max-w-[11rem] py-1`}
         onChange={(event) => {
           const data = new FormData();
           data.set("workspace_slug", workspaceSlug);
