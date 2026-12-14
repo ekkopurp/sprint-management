@@ -236,15 +236,16 @@ function boardNote({
     return "This sprint has not started. Add tickets, then press Start to move them across the board.";
   }
   if (truncated) return `Showing the first ${BOARD_TICKET_LIMIT} tickets in a sprint.`;
-  if (epicFilter !== "any" || assigneeFilter) {
-    const parts: string[] = [];
-    if (epicFilter !== "any") {
-      parts.push(
-        epicFilter === "none" ? "no epic" : `“${epicsById[epicFilter]?.title ?? "that epic"}”`,
-      );
-    }
-    if (assigneeFilter) parts.push(`assigned to ${assigneeLabel}`);
-    return `Showing ${shownCount} of ${totalCount} tickets in ${parts.join(" and ")}.`;
+  const epicLabel =
+    epicFilter === "none" ? "no epic" : `“${epicsById[epicFilter]?.title ?? "that epic"}”`;
+  if (epicFilter !== "any" && assigneeFilter) {
+    return `Showing ${shownCount} of ${totalCount} tickets in ${epicLabel} assigned to ${assigneeLabel}.`;
+  }
+  if (assigneeFilter) {
+    return `Showing ${shownCount} of ${totalCount} tickets assigned to ${assigneeLabel}.`;
+  }
+  if (epicFilter !== "any") {
+    return `Showing ${shownCount} of ${totalCount} tickets in ${epicLabel}.`;
   }
   return null;
 }
