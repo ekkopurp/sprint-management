@@ -4,6 +4,8 @@ import Link from "next/link";
 import { EpicChip } from "@/components/epics/epic-chip";
 import { PriorityBar } from "@/components/backlog/backlog-ticket-preview";
 import { SizeBadge, TypeBadge } from "@/components/backlog/badges";
+import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
+import { needsIntakeReview } from "@/lib/intake/review";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
 import { AvatarChipList, type AvatarPerson } from "@/components/ui/avatar-chip";
 import { inputClass } from "@/components/ui/styles";
@@ -45,11 +47,16 @@ export function TicketCard({
       draggable={draggable}
       onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
-      className={`relative overflow-hidden rounded-md border border-[var(--border)] bg-white py-3 pl-4 pr-3 shadow-sm ${
+      className={`relative overflow-hidden rounded-md border bg-white py-3 pl-4 pr-3 shadow-sm ${
+        needsIntakeReview(ticket) ? "border-amber-300 bg-amber-50/40" : "border-[var(--border)]"
+      } ${
         draggable ? "cursor-grab active:cursor-grabbing" : ""
       } ${dragging ? "opacity-40" : ""}`}
     >
       <PriorityBar priority={ticket.priority} />
+      {needsIntakeReview(ticket) ? (
+        <span aria-hidden className="absolute inset-y-0 left-1 w-1 rounded-full bg-amber-500" />
+      ) : null}
       <p className="break-words text-sm font-medium leading-snug text-[var(--ink)]">
         <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
         <Link
@@ -63,6 +70,7 @@ export function TicketCard({
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <TypeBadge type={ticket.ticket_type} />
         <SizeBadge size={ticket.size} />
+        {needsIntakeReview(ticket) ? <NeedsReviewBadge /> : null}
       </div>
       {epic ? (
         <div className="mt-2 flex">

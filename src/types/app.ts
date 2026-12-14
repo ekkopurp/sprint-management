@@ -202,6 +202,11 @@ export type BacklogTicket = {
   created_at: string;
   updated_at: string;
   tag_ids: string[];
+  source?: string | null;
+  reviewed_at?: string | null;
+  request_count?: number | null;
+  submitter_name?: string | null;
+  submitter_email?: string | null;
 };
 
 export type CommentRow = {
@@ -249,6 +254,8 @@ export type BoardTicket = {
   sprint_id: string | null;
   assignee_ids: string[];
   epic_id: string | null;
+  source?: string | null;
+  reviewed_at?: string | null;
 };
 
 export type BacklogCandidate = {

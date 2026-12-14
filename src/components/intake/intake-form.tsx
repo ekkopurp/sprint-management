@@ -1,0 +1,668 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { RichTextEditor } from "@/components/intake/rich-text-editor";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
+import { htmlToPlainText, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
+import type { RefineFinding } from "@/lib/intake/refine";
+import {
+  isValidEmail,
+  MAX_ATTACHMENTS,
+  missingAttachmentWarning,
+  validateAttachment,
+  type IntakeFieldErrors,
+} from "@/lib/intake/validate";
+import { TICKET_TYPES, TICKET_TYPE_LABELS } from "@/lib/tickets/options";
+import { TITLE_MAX } from "@/lib/tickets/validate";
+
+type WorkspaceOption = { id: string; name: string };
+type EpicOption = { id: string; title: string };
+type SimilarTicket = {
+  id: string;
+  number: number;
+  title: string;
+  ticketType: string;
+  description: string;
+  requestCount: number;
+};
+
+const labelClass = "text-sm font-medium text-[var(--ink)]";
+
+function fieldError(errors: IntakeFieldErrors, key: keyof IntakeFieldErrors) {
+  return errors[key] ? (
+    <p className="text-sm text-red-700" role="alert">
+      {errors[key]}
+    </p>
+  ) : null;
+}
+
+export function IntakeForm() {
+  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
+  const [epics, setEpics] = useState<EpicOption[]>([]);
+  const [submitterName, setSubmitterName] = useState("");
+  const [submitterEmail, setSubmitterEmail] = useState("");
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [title, setTitle] = useState("");
+  const [ticketType, setTicketType] = useState("story");
+  const [epicId, setEpicId] = useState("");
+  const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [errors, setErrors] = useState<IntakeFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [findings, setFindings] = useState<RefineFinding[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [refinedHtml, setRefinedHtml] = useState<string | null>(null);
+  const [similar, setSimilar] = useState<SimilarTicket[]>([]);
+  const [similarNote, setSimilarNote] = useState("Choose a workspace, then start typing a title.");
+  const [preview, setPreview] = useState<SimilarTicket | null>(null);
+  const [addendum, setAddendum] = useState("");
+  const [modalMessage, setModalMessage] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{ number: number; title: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/intake/workspaces")
+      .then(async (response) => {
+        const body = (await response.json()) as { workspaces?: WorkspaceOption[]; error?: string };
+        if (!response.ok) throw new Error(body.error || "Workspaces could not be loaded.");
+        if (!cancelled) setWorkspaces(body.workspaces ?? []);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : "Workspaces could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    fetch(`/api/intake/epics?workspaceId=${encodeURIComponent(workspaceId)}`)
+      .then(async (response) => {
+        const body = (await response.json()) as { epics?: EpicOption[] };
+        if (!cancelled) setEpics(body.epics ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setEpics([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId || (!title.trim() && !htmlToPlainText(description))) {
+      const handleEmpty = window.setTimeout(() => {
+        setSimilar([]);
+        setSimilarNote(
+          workspaceId
+            ? "Start typing a title or description to look for similar tickets."
+            : "Choose a workspace, then start typing a title.",
+        );
+      }, 0);
+      return () => window.clearTimeout(handleEmpty);
+    }
+    const handle = window.setTimeout(() => {
+      fetch("/api/intake/similar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId, title, description }),
+      })
+        .then(async (response) => {
+          const body = (await response.json()) as { tickets?: SimilarTicket[]; error?: string };
+          if (!response.ok) {
+            setSimilar([]);
+            setSimilarNote(body.error || "Similar tickets could not be searched.");
+            return;
+          }
+          const tickets = body.tickets ?? [];
+          setSimilar(tickets);
+          setSimilarNote(
+            tickets.length
+              ? "These unassigned tickets may already cover this request."
+              : "No similar unassigned tickets found.",
+          );
+        })
+        .catch(() => {
+          setSimilar([]);
+          setSimilarNote("Similar tickets could not be searched.");
+        });
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [workspaceId, title, description]);
+
+  const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
+  const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
+  const liveWarnings = [
+    ...warnings.filter((warning) => !/attach/i.test(warning) || !attachmentWarning),
+    ...(attachmentWarning ? [attachmentWarning] : []),
+  ];
+
+  function validate(): IntakeFieldErrors {
+    const next: IntakeFieldErrors = {};
+    if (!submitterName.trim()) next.submitterName = "Enter your name.";
+    if (!submitterEmail.trim()) next.submitterEmail = "Enter your email.";
+    else if (!isValidEmail(submitterEmail)) next.submitterEmail = "Enter a valid email address.";
+    if (!workspaceId) next.workspaceId = "Choose a workspace.";
+    if (!title.trim()) next.title = "Enter a ticket title.";
+    else if (title.trim().length > TITLE_MAX) next.title = `Title can be at most ${TITLE_MAX} characters.`;
+    if (!ticketType) next.ticketType = "Choose a ticket type.";
+    if (!descriptionText) next.description = "Describe the work.";
+    if (files.length > MAX_ATTACHMENTS) next.attachments = `Attach at most ${MAX_ATTACHMENTS} files.`;
+    for (const file of files) {
+      const problem = validateAttachment(file);
+      if (problem) next.attachments = problem;
+    }
+    return next;
+  }
+
+  async function refine() {
+    setFormError(null);
+    if (!descriptionText) {
+      setErrors((current) => ({ ...current, description: "Describe the work before refining it." }));
+      return;
+    }
+    setRefining(true);
+    try {
+      const response = await fetch("/api/intake/refine", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          ticketType,
+          description,
+          attachmentCount: files.length,
+        }),
+      });
+      const body = (await response.json()) as {
+        error?: string;
+        findings?: RefineFinding[];
+        warnings?: string[];
+        refinedHtml?: string;
+      };
+      if (!response.ok) {
+        setFormError(body.error || "The draft could not be refined.");
+        return;
+      }
+      setFindings(body.findings ?? []);
+      setWarnings(body.warnings ?? []);
+      setRefinedHtml(body.refinedHtml ?? "");
+    } catch {
+      setFormError("The draft could not be refined.");
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  async function submit() {
+    const next = validate();
+    setErrors(next);
+    setFormError(null);
+    if (Object.keys(next).length) return;
+    setPending(true);
+    try {
+      const data = new FormData();
+      data.set("submitterName", submitterName);
+      data.set("submitterEmail", submitterEmail);
+      data.set("workspaceId", workspaceId);
+      data.set("title", title);
+      data.set("ticketType", ticketType);
+      data.set("epicId", epicId);
+      data.set("description", description);
+      for (const file of files) data.append("attachments", file);
+      const response = await fetch("/api/intake/tickets", { method: "POST", body: data });
+      const body = (await response.json()) as {
+        error?: string;
+        errors?: IntakeFieldErrors;
+        number?: number;
+        title?: string;
+      };
+      if (!response.ok) {
+        setErrors(body.errors ?? {});
+        setFormError(body.error || "The ticket could not be created.");
+        return;
+      }
+      setConfirmation({ number: body.number ?? 0, title: body.title ?? title });
+    } catch {
+      setFormError("The ticket could not be created.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submitAddendum() {
+    if (!preview) return;
+    setModalMessage(null);
+    const response = await fetch(`/api/intake/tickets/${preview.id}/addendum`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        workspaceId,
+        submitterName,
+        submitterEmail,
+        body: addendum,
+      }),
+    });
+    const body = (await response.json()) as { error?: string; requestCount?: number };
+    if (!response.ok) {
+      setModalMessage(body.error || "The addendum could not be saved.");
+      return;
+    }
+    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    setAddendum("");
+    setModalMessage("Your context was added to this ticket. You will get status emails.");
+  }
+
+  async function submitUpvote() {
+    if (!preview) return;
+    setModalMessage(null);
+    const response = await fetch(`/api/intake/tickets/${preview.id}/upvote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId, submitterName, submitterEmail }),
+    });
+    const body = (await response.json()) as {
+      error?: string;
+      requestCount?: number;
+      alreadyUpvoted?: boolean;
+    };
+    if (!response.ok) {
+      setModalMessage(body.error || "The upvote could not be saved.");
+      return;
+    }
+    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    setModalMessage(
+      body.alreadyUpvoted
+        ? "You already upvoted this ticket. You are still subscribed to status emails."
+        : "Your upvote was recorded. You will get status emails.",
+    );
+  }
+
+  if (confirmation) {
+    return (
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
+        <p className="text-sm text-[var(--ink)]">
+          Ticket #{confirmation.number}: {confirmation.title}
+        </p>
+        <p className="text-sm text-[var(--muted)]">
+          We will email you when this ticket moves into an active sprint and when it is done.
+        </p>
+        <button
+          type="button"
+          className={primaryButtonClass}
+          onClick={() => {
+            setConfirmation(null);
+            setTitle("");
+            setDescription("");
+            setFiles([]);
+            setFindings([]);
+            setRefinedHtml(null);
+            setWarnings([]);
+          }}
+        >
+          Submit another request
+        </button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--muted)]">
+          Double the Donation
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ink)]">
+          Product ticket intake
+        </h1>
+        <p className="mt-1 text-sm text-[var(--muted)]">
+          Submit a product request. You do not need an account. Similar unassigned tickets appear on the right.
+        </p>
+      </div>
+
+      {loadError ? (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {loadError}
+        </p>
+      ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <form
+          className="flex flex-col gap-4 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="submitter-name" className={labelClass}>
+                Submitter name
+              </label>
+              <input
+                id="submitter-name"
+                className={inputClass}
+                value={submitterName}
+                onChange={(event) => setSubmitterName(event.target.value)}
+                autoComplete="name"
+                required
+              />
+              {fieldError(errors, "submitterName")}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="submitter-email" className={labelClass}>
+                Submitter email
+              </label>
+              <input
+                id="submitter-email"
+                type="email"
+                className={inputClass}
+                value={submitterEmail}
+                onChange={(event) => setSubmitterEmail(event.target.value)}
+                autoComplete="email"
+                required
+              />
+              {fieldError(errors, "submitterEmail")}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="workspace" className={labelClass}>
+              Workspace
+            </label>
+            <select
+              id="workspace"
+              className={inputClass}
+              value={workspaceId}
+              onChange={(event) => {
+                setWorkspaceId(event.target.value);
+                setEpicId("");
+                setEpics([]);
+              }}
+              required
+            >
+              <option value="">Choose a workspace</option>
+              {workspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>
+                  {workspace.name}
+                </option>
+              ))}
+            </select>
+            {fieldError(errors, "workspaceId")}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="ticket-title" className={labelClass}>
+              Ticket title
+            </label>
+            <input
+              id="ticket-title"
+              className={inputClass}
+              value={title}
+              maxLength={TITLE_MAX}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+            />
+            {fieldError(errors, "title")}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="ticket-type" className={labelClass}>
+                Ticket type
+              </label>
+              <select
+                id="ticket-type"
+                className={inputClass}
+                value={ticketType}
+                onChange={(event) => setTicketType(event.target.value)}
+                required
+              >
+                {TICKET_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {TICKET_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+              {fieldError(errors, "ticketType")}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="epic" className={labelClass}>
+                Epic <span className="font-normal text-[var(--muted)]">(optional)</span>
+              </label>
+              <select
+                id="epic"
+                className={inputClass}
+                value={epicId}
+                onChange={(event) => setEpicId(event.target.value)}
+                disabled={!workspaceId}
+              >
+                <option value="">No epic</option>
+                {epics.map((epic) => (
+                  <option key={epic.id} value={epic.id}>
+                    {epic.title}
+                  </option>
+                ))}
+              </select>
+              {fieldError(errors, "epicId")}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="description" className={labelClass}>
+              Description of work
+            </label>
+            <RichTextEditor
+              id="description"
+              value={description}
+              onChange={setDescription}
+              describedBy="description-help"
+            />
+            <p id="description-help" className="text-xs text-[var(--muted)]">
+              Include the problem, the intended result, and any business value.
+            </p>
+            {fieldError(errors, "description")}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="attachments" className={labelClass}>
+              Attachments <span className="font-normal text-[var(--muted)]">(optional)</span>
+            </label>
+            <input
+              id="attachments"
+              type="file"
+              multiple
+              accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.txt,.csv,.xlsx"
+              className="text-sm"
+              onChange={(event) => setFiles(Array.from(event.target.files ?? []).slice(0, MAX_ATTACHMENTS))}
+            />
+            {files.length ? (
+              <ul className="text-xs text-[var(--muted)]">
+                {files.map((file) => (
+                  <li key={`${file.name}-${file.size}`}>{file.name}</li>
+                ))}
+              </ul>
+            ) : null}
+            {fieldError(errors, "attachments")}
+          </div>
+
+          {liveWarnings.length ? (
+            <div className="flex flex-col gap-2">
+              {liveWarnings.map((warning) => (
+                <p
+                  key={warning}
+                  role="status"
+                  className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+                >
+                  {warning}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          <div>
+            <button type="button" className={secondaryButtonClass} onClick={() => void refine()} disabled={refining}>
+              {refining ? "Refining…" : "Refine Ticket"}
+            </button>
+          </div>
+
+          {findings.length ? (
+            <section aria-labelledby="recommendations-heading" className="flex flex-col gap-2">
+              <h2 id="recommendations-heading" className="text-sm font-medium text-[var(--ink)]">
+                Recommendations
+              </h2>
+              {findings.map((finding) => (
+                <p
+                  key={`${finding.criterion}-${finding.message}`}
+                  className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
+                >
+                  {finding.message}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
+          {refinedHtml !== null ? (
+            <section aria-labelledby="compare-heading" className="flex flex-col gap-3">
+              <h2 id="compare-heading" className="text-sm font-medium text-[var(--ink)]">
+                Compare drafts
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-md border border-[var(--border)] p-3">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Your draft</p>
+                  <div
+                    className="text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                    dangerouslySetInnerHTML={{ __html: sanitizeIntakeHtml(description) }}
+                  />
+                </div>
+                <div className="rounded-md border border-[var(--border)] p-3">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Refined draft</p>
+                  <div
+                  className="text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                  dangerouslySetInnerHTML={{ __html: sanitizeIntakeHtml(refinedHtml) }}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={primaryButtonClass}
+                  onClick={() => {
+                    setDescription(sanitizeIntakeHtml(refinedHtml));
+                    setRefinedHtml(null);
+                  }}
+                >
+                  Accept
+                </button>
+                <button type="button" className={secondaryButtonClass} onClick={() => setRefinedHtml(null)}>
+                  Reject
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {formError ? (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {formError}
+            </p>
+          ) : null}
+
+          <button type="submit" className={primaryButtonClass} disabled={pending}>
+            {pending ? "Submitting…" : "Submit ticket"}
+          </button>
+        </form>
+
+        <aside className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm" aria-labelledby="similar-heading">
+          <h2 id="similar-heading" className="text-base font-medium text-[var(--ink)]">
+            Similar tickets
+          </h2>
+          <p className="text-sm text-[var(--muted)]">{similarNote}</p>
+          <ul className="flex flex-col gap-2">
+            {similar.map((ticket) => (
+              <li key={ticket.id}>
+                <button
+                  type="button"
+                  className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--surface)]"
+                  onClick={() => {
+                    setPreview(ticket);
+                    setModalMessage(null);
+                    setAddendum("");
+                  }}
+                >
+                  <span className="text-xs text-[var(--muted)]">#{ticket.number}</span>{" "}
+                  <span className="text-sm font-medium text-[var(--ink)]">{ticket.title}</span>
+                  <span className="mt-1 block text-xs text-[var(--muted)]">
+                    {ticket.requestCount} {ticket.requestCount === 1 ? "request" : "requests"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+
+      {preview ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="preview-heading"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="preview-heading" className="text-lg font-semibold text-[var(--ink)]">
+                #{preview.number} {preview.title}
+              </h2>
+              <button type="button" className={secondaryButtonClass} onClick={() => setPreview(null)}>
+                Close
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {preview.requestCount} {preview.requestCount === 1 ? "request" : "requests"}
+            </p>
+            <div
+              className="mt-3 text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:font-medium [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+              dangerouslySetInnerHTML={{
+                __html: preview.description
+                  ? sanitizeIntakeHtml(preview.description)
+                  : "<p>No description.</p>",
+              }}
+            />
+            <div className="mt-4 flex flex-col gap-2">
+              <label htmlFor="addendum" className={labelClass}>
+                Addendum
+              </label>
+              <textarea
+                id="addendum"
+                className={inputClass}
+                rows={4}
+                value={addendum}
+                onChange={(event) => setAddendum(event.target.value)}
+                placeholder="Add your context to this existing ticket"
+              />
+            </div>
+            {modalMessage ? (
+              <p role="status" className="mt-3 text-sm text-[var(--ink)]">
+                {modalMessage}
+              </p>
+            ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className={primaryButtonClass} onClick={() => void submitAddendum()}>
+                Add to this Ticket
+              </button>
+              <button type="button" className={secondaryButtonClass} onClick={() => void submitUpvote()}>
+                Upvote this Ticket
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

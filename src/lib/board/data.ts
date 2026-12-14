@@ -15,6 +15,7 @@ const SPRINT_COLUMNS = "id, name, goal, status, starts_on, ends_on, created_at";
 /** No assignee embed — loaded separately so a missing junction cannot blank the board. */
 const BOARD_COLUMNS =
   "id, number, title, ticket_type, priority, size, points, stage_id, sprint_id, epic_id";
+const BOARD_COLUMNS_WITH_INTAKE = `${BOARD_COLUMNS}, source, reviewed_at`;
 
 /** Every non-archived sprint: active first, then planned, then completed (newest first). */
 export async function listSprintRecords(workspaceId: string): Promise<SprintRecord[]> {
@@ -50,15 +51,28 @@ export async function listBoardTickets(
   sprintId: string,
 ): Promise<{ tickets: BoardTicket[]; truncated: boolean; assigneesUnavailable: boolean }> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const primary = await supabase
     .from("tickets")
-    .select(BOARD_COLUMNS)
+    .select(BOARD_COLUMNS_WITH_INTAKE)
     .eq("workspace_id", workspaceId)
     .eq("sprint_id", sprintId)
     .is("archived_at", null)
     .order("position", { ascending: true })
     .order("number", { ascending: true })
     .limit(BOARD_TICKET_LIMIT + 1);
+  const data = primary.error
+    ? (
+        await supabase
+          .from("tickets")
+          .select(BOARD_COLUMNS)
+          .eq("workspace_id", workspaceId)
+          .eq("sprint_id", sprintId)
+          .is("archived_at", null)
+          .order("position", { ascending: true })
+          .order("number", { ascending: true })
+          .limit(BOARD_TICKET_LIMIT + 1)
+      ).data
+    : primary.data;
   const rows = ((data ?? []) as Omit<BoardTicket, "assignee_ids">[]).slice(
     0,
     BOARD_TICKET_LIMIT,

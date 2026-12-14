@@ -16,6 +16,7 @@ import {
   type NewTagInput,
 } from "@/lib/tickets/tags";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
+import { flushTicketNotifications } from "@/lib/intake/notifications";
 import type { ActionState } from "@/types/app";
 
 type Editor = Extract<
@@ -292,6 +293,7 @@ export async function updateTicketAction(
 
   const tagError = await syncTicketTags(guard, ticketId, tagIds, newTags);
   const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   if (tagError) {
     return {
@@ -329,6 +331,7 @@ export async function moveTicketSprintAction(
   if (error) return { error: friendlyError(error.message) };
   if (!data?.length) return { error: "That ticket was not found, or you cannot change it." };
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return { success: sprintRaw ? "Moved to sprint." : "Moved to backlog." };
 }
@@ -352,6 +355,7 @@ async function setArchived(
   if (error) return { error: friendlyError(error.message) };
   if (!data?.length) return { error: "That ticket was not found, or you cannot change it." };
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return { success: archived ? "Ticket archived." : "Ticket restored." };
 }

@@ -3,6 +3,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { MarkReviewedButton } from "@/components/backlog/mark-reviewed-button";
+import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
+import { TicketDescription } from "@/components/backlog/ticket-description";
+import { needsIntakeReview } from "@/lib/intake/review";
+import { loadIntakeTicketDetails } from "@/lib/intake/team-data";
 import { TicketForm } from "@/components/backlog/ticket-form";
 import { CommentForm } from "@/components/comments/comment-form";
 import { CommentList } from "@/components/comments/comment-list";
@@ -54,12 +59,13 @@ async function Ticket({
   const ticket = await getTicketByNumber(workspace.id, Number(ticketNumber));
   if (!ticket) notFound();
 
-  const [members, sprints, epics, tagResult, comments] = await Promise.all([
+  const [members, sprints, epics, tagResult, comments, intake] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listTicketComments(ticket.id),
+    loadIntakeTicketDetails(ticket.id),
   ]);
   const tags = tagResult.tags;
 
@@ -94,14 +100,27 @@ async function Ticket({
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
             <span className="text-[var(--muted)]">#{ticket.number}</span> {ticket.title}
           </h1>
-          {canEdit ? (
-            <ArchiveTicketButton
-              workspaceSlug={workspace.slug}
-              ticketId={ticket.id}
-              archived={Boolean(ticket.archived_at)}
-            />
-          ) : null}
+          <div className="flex flex-wrap items-start gap-2">
+            {canEdit && needsIntakeReview(ticket) ? (
+              <MarkReviewedButton workspaceSlug={workspace.slug} ticketId={ticket.id} />
+            ) : null}
+            {canEdit ? (
+              <ArchiveTicketButton
+                workspaceSlug={workspace.slug}
+                ticketId={ticket.id}
+                archived={Boolean(ticket.archived_at)}
+              />
+            ) : null}
+          </div>
         </div>
+        {needsIntakeReview(ticket) ? (
+          <div className="mt-2 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+            <NeedsReviewBadge />
+            <p className="text-sm text-amber-950">
+              This intake ticket has not been reviewed by the tech team yet.
+            </p>
+          </div>
+        ) : null}
         {ticket.archived_at ? (
           <p
             role="status"
@@ -112,9 +131,15 @@ async function Ticket({
           </p>
         ) : null}
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Reported by {reporter ? memberLabel(reporter) : "someone who has since left"} ·{" "}
-          created {formatTimestamp(ticket.created_at)} · updated{" "}
+          Reported by{" "}
+          {ticket.submitter_name
+            ? ticket.submitter_name
+            : reporter
+              ? memberLabel(reporter)
+              : "someone who has since left"}{" "}
+          · created {formatTimestamp(ticket.created_at)} · updated{" "}
           {formatTimestamp(ticket.updated_at)}
+          {ticket.source === "intake" ? ` · ${ticket.request_count ?? 0} requests` : ""}
         </p>
       </div>
 
@@ -147,8 +172,8 @@ async function Ticket({
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <div className="sm:col-span-2">
               <dt className="text-xs text-[var(--muted)]">Description</dt>
-              <dd className="mt-1 whitespace-pre-wrap break-words text-[var(--ink)]">
-                {ticket.description || <span className="text-[var(--muted)]">No description.</span>}
+              <dd className="mt-1 text-[var(--ink)]">
+                <TicketDescription description={ticket.description} />
               </dd>
             </div>
             <div>
@@ -207,6 +232,73 @@ async function Ticket({
           </dl>
         </section>
       )}
+
+      {ticket.source === "intake" || intake.addendums.length || intake.attachments.length ? (
+        <section className={cardClass} aria-labelledby="intake-heading">
+          <h2 id="intake-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+            Intake details
+          </h2>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Submitter</dt>
+              <dd className="mt-1 text-[var(--ink)]">{ticket.submitter_name || "Not recorded"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Requests</dt>
+              <dd className="mt-1 text-[var(--ink)]">{ticket.request_count ?? 0}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Subscribers</dt>
+              <dd className="mt-1 text-[var(--ink)]">{intake.subscriberCount}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Upvotes</dt>
+              <dd className="mt-1 text-[var(--ink)]">{intake.upvoteCount}</dd>
+            </div>
+          </dl>
+          <div className="mt-4">
+            <h3 className="text-sm font-medium text-[var(--ink)]">Description</h3>
+            <div className="mt-1 text-sm">
+              <TicketDescription description={ticket.description} />
+            </div>
+          </div>
+          <div className="mt-4">
+            <h3 className="text-sm font-medium text-[var(--ink)]">Addendums</h3>
+            {intake.addendums.length ? (
+              <ul className="mt-2 flex flex-col gap-2">
+                {intake.addendums.map((item) => (
+                  <li key={item.id} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm">
+                    <p className="text-xs text-[var(--muted)]">{item.submitter_name}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">{item.body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-[var(--muted)]">No addendums.</p>
+            )}
+          </div>
+          <div className="mt-4">
+            <h3 className="text-sm font-medium text-[var(--ink)]">Attachments</h3>
+            {intake.attachments.length ? (
+              <ul className="mt-2 flex flex-col gap-1 text-sm">
+                {intake.attachments.map((file) => (
+                  <li key={file.id}>
+                    {file.url ? (
+                      <a href={file.url} className="text-[var(--accent)] underline" target="_blank" rel="noreferrer">
+                        {file.file_name}
+                      </a>
+                    ) : (
+                      <span>{file.file_name}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-[var(--muted)]">No attachments.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       <section className={cardClass} aria-labelledby="comments-heading">
         <h2 id="comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">

@@ -10,7 +10,12 @@ function isAuthPath(pathname: string): boolean {
   );
 }
 
+function isPublicIntakePath(pathname: string): boolean {
+  return pathname === "/intake" || pathname.startsWith("/intake/") || pathname.startsWith("/api/intake/");
+}
+
 function isProtectedPath(pathname: string): boolean {
+  if (isPublicIntakePath(pathname)) return false;
   // /(app) route group URLs — Phase 1 home shell; Phase 2+ onboarding / w/*
   if (pathname === "/home" || pathname.startsWith("/home/")) return true;
   if (pathname === "/onboarding" || pathname.startsWith("/onboarding/"))
