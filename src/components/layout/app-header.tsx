@@ -3,7 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
-import { listMyWorkspaces } from "@/lib/workspaces/data";
+import {
+  currentUserCanCreateWorkspace,
+  isCurrentUserSuperAdmin,
+  listMyWorkspaces,
+} from "@/lib/workspaces/data";
 
 async function HeaderSwitcher() {
   const supabase = await createClient();
@@ -11,8 +15,16 @@ async function HeaderSwitcher() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  const workspaces = await listMyWorkspaces(user.id);
-  return <WorkspaceSwitcher workspaces={workspaces} />;
+  const [workspaces, canCreateWorkspace] = await Promise.all([
+    listMyWorkspaces(user.id),
+    currentUserCanCreateWorkspace(),
+  ]);
+  return (
+    <WorkspaceSwitcher
+      workspaces={workspaces}
+      canCreateWorkspace={canCreateWorkspace}
+    />
+  );
 }
 
 async function UserMenu() {
@@ -31,6 +43,14 @@ async function UserMenu() {
       <span className="hidden max-w-[16rem] truncate text-sm text-[var(--muted)] sm:inline">
         {label}
       </span>
+      {(await isCurrentUserSuperAdmin()) ? (
+        <Link
+          href="/admin"
+          className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
+        >
+          Admin
+        </Link>
+      ) : null}
       <Link
         href="/account"
         className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"

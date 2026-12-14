@@ -56,7 +56,38 @@ export type WorkspaceListItem = {
   role: WorkspaceRole;
 };
 
-export type WorkspaceAccess = WorkspaceListItem;
+export type WorkspaceAccess = WorkspaceListItem & {
+  created_by: string | null;
+};
+
+export type AppUserRow = {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_super_admin: boolean;
+  created_at: string;
+};
+
+export type UserMembershipRow = {
+  member_id: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  archived_at: string | null;
+  role: WorkspaceRole;
+};
+
+export type AdminWorkspaceRow = {
+  id: string;
+  name: string;
+  slug: string;
+  created_by: string | null;
+  creator_label: string;
+  archived_at: string | null;
+  created_at: string;
+  member_count: number;
+};
 
 export type MemberRow = {
   id: string;
@@ -106,6 +137,7 @@ export type ActionState = {
   warning?: string;
   inviteLink?: string;
   inviteEmail?: string;
+  inviteLinks?: string[];
 } | null;
 
 export type SprintOption = {

@@ -19,6 +19,7 @@ Internal Project & Sprint Management app for Double the Donation.
 | [docs/phase-6-polish.md](docs/phase-6-polish.md) | Polish, cron, RLS audit notes, dogfood checklist |
 | [docs/env-and-hosting.md](docs/env-and-hosting.md) | One Vercel + one Supabase env map and cron |
 | [docs/rls-audit-phase6.md](docs/rls-audit-phase6.md) | RLS audit findings and P0 fixes |
+| [docs/super-admin.md](docs/super-admin.md) | Super Admin users, workspace access, and deletion |
 
 ### Secrets (never commit)
 

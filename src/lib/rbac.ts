@@ -62,6 +62,34 @@ export function canArchiveWorkspace(
 }
 
 /**
+ * Workspace creation: Super Admins always; otherwise an Admin of at least one
+ * workspace, or a signed-in person who does not belong to any workspace yet.
+ */
+export function canCreateWorkspace(input: {
+  isSuperAdmin: boolean;
+  memberships: ReadonlyArray<{ role: WorkspaceRole }>;
+}): boolean {
+  if (input.isSuperAdmin) return true;
+  if (input.memberships.some((m) => m.role === "admin")) return true;
+  return input.memberships.length === 0;
+}
+
+/** The creating Admin can delete that workspace. A Super Admin can delete any workspace. */
+export function canDeleteWorkspace(input: {
+  isSuperAdmin: boolean;
+  userId: string;
+  createdBy: string | null | undefined;
+  role: WorkspaceRole | null | undefined;
+}): boolean {
+  if (input.isSuperAdmin) return true;
+  return (
+    Boolean(input.createdBy) &&
+    input.createdBy === input.userId &&
+    input.role === "admin"
+  );
+}
+
+/**
  * Mirrors the database rule (prevent_last_admin_removal) so the UI can warn early.
  * `nextRole` null means the member is being removed.
  */

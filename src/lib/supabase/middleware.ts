@@ -16,6 +16,8 @@ function isProtectedPath(pathname: string): boolean {
   if (pathname === "/onboarding" || pathname.startsWith("/onboarding/"))
     return true;
   if (pathname === "/w" || pathname.startsWith("/w/")) return true;
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  if (pathname === "/account" || pathname.startsWith("/account/")) return true;
   return false;
 }
 
