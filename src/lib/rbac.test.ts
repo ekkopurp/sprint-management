@@ -3,6 +3,8 @@ import {
   canAdmin,
   canArchiveWorkspace,
   canComment,
+  canCreateWorkspace,
+  canDeleteWorkspace,
   canEditTickets,
   canManageMembers,
   isWorkspaceRole,
@@ -36,6 +38,73 @@ describe("role permissions", () => {
     expect(isWorkspaceRole("admin")).toBe(true);
     expect(isWorkspaceRole("owner")).toBe(false);
     expect(isWorkspaceRole(undefined)).toBe(false);
+  });
+});
+
+describe("workspace creation and deletion", () => {
+  it("lets Super Admins and workspace Admins create workspaces", () => {
+    expect(
+      canCreateWorkspace({ isSuperAdmin: true, memberships: [{ role: "view" }] }),
+    ).toBe(true);
+    expect(
+      canCreateWorkspace({
+        isSuperAdmin: false,
+        memberships: [{ role: "admin" }, { role: "view" }],
+      }),
+    ).toBe(true);
+    expect(canCreateWorkspace({ isSuperAdmin: false, memberships: [] })).toBe(
+      true,
+    );
+  });
+
+  it("blocks Edit and View users who are not Admin anywhere", () => {
+    expect(
+      canCreateWorkspace({
+        isSuperAdmin: false,
+        memberships: [{ role: "edit" }],
+      }),
+    ).toBe(false);
+    expect(
+      canCreateWorkspace({
+        isSuperAdmin: false,
+        memberships: [{ role: "view" }],
+      }),
+    ).toBe(false);
+  });
+
+  it("lets the creating Admin delete that workspace, and a Super Admin delete any", () => {
+    expect(
+      canDeleteWorkspace({
+        isSuperAdmin: false,
+        userId: "creator",
+        createdBy: "creator",
+        role: "admin",
+      }),
+    ).toBe(true);
+    expect(
+      canDeleteWorkspace({
+        isSuperAdmin: false,
+        userId: "other-admin",
+        createdBy: "creator",
+        role: "admin",
+      }),
+    ).toBe(false);
+    expect(
+      canDeleteWorkspace({
+        isSuperAdmin: false,
+        userId: "creator",
+        createdBy: "creator",
+        role: "edit",
+      }),
+    ).toBe(false);
+    expect(
+      canDeleteWorkspace({
+        isSuperAdmin: true,
+        userId: "ops",
+        createdBy: "creator",
+        role: "admin",
+      }),
+    ).toBe(true);
   });
 });
 

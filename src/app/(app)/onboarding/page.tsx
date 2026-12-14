@@ -6,6 +6,7 @@ import { cardClass } from "@/components/ui/styles";
 import { PageLoading } from "@/components/ui/page-loading";
 import { ROLE_LABELS } from "@/lib/rbac";
 import {
+  currentUserCanCreateWorkspace,
   getCurrentUser,
   listMyPendingInvites,
   listMyWorkspaces,
@@ -23,9 +24,10 @@ async function OnboardingContent() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [workspaces, invites] = await Promise.all([
+  const [workspaces, invites, canCreate] = await Promise.all([
     listMyWorkspaces(user.id),
     listMyPendingInvites(),
+    currentUserCanCreateWorkspace(),
   ]);
   const hasWorkspace = workspaces.some((w) => !w.archived_at);
 
@@ -68,12 +70,24 @@ async function OnboardingContent() {
         </section>
       ) : null}
 
-      <section className={cardClass} aria-labelledby="create-workspace">
-        <h2 id="create-workspace" className="mb-4 text-base font-medium text-[var(--ink)]">
-          Create a workspace
-        </h2>
-        <CreateWorkspaceForm />
-      </section>
+      {canCreate ? (
+        <section className={cardClass} aria-labelledby="create-workspace">
+          <h2 id="create-workspace" className="mb-4 text-base font-medium text-[var(--ink)]">
+            Create a workspace
+          </h2>
+          <CreateWorkspaceForm />
+        </section>
+      ) : (
+        <section className={cardClass} aria-labelledby="create-workspace">
+          <h2 id="create-workspace" className="text-base font-medium text-[var(--ink)]">
+            Create a workspace
+          </h2>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Only workspace admins and Super Admins can create a workspace. Ask an
+            admin for an invite if you need access.
+          </p>
+        </section>
+      )}
     </main>
   );
 }

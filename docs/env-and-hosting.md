@@ -13,6 +13,7 @@ Internal v1 uses **one** Vercel project and **one** Supabase project (no separat
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Same as `SUPABASE_ANON_KEY` | Browser login/signup |
 | `NEXT_PUBLIC_SITE_URL` | Your app URL (`http://localhost:3000` or the Vercel URL) | Invite links / auth redirects |
 | `CRON_SECRET` | Long random string you generate | `/api/cron/expire-invites` (Vercel Cron) |
+| `SUPER_ADMIN_EMAILS` | Comma-separated account emails | Grants Super Admin on sign-in (needs the service role key) |
 
 Copy `.env.example` to `.env.local` for local runs. Put the same names in the **Vercel** project env (Production). Cursor Cloud Agents can use the non-`NEXT_PUBLIC_` names; the browser still needs the `NEXT_PUBLIC_*` pair on Vercel.
 

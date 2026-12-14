@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requireWorkspaceAdmin, str } from "@/lib/actions/guards";
 import { isWorkspaceRole, wouldRemoveLastAdmin } from "@/lib/rbac";
-import { listWorkspaceMembers } from "@/lib/workspaces/data";
+import {
+  isCurrentUserSuperAdmin,
+  listWorkspaceMembers,
+} from "@/lib/workspaces/data";
 import type { ActionState } from "@/types/app";
 
 const LAST_ADMIN_MESSAGE =
@@ -28,7 +31,10 @@ export async function updateMemberRoleAction(
   if (!members.some((m) => m.id === memberId)) {
     return { error: "That member was not found." };
   }
-  if (wouldRemoveLastAdmin(members, memberId, role)) {
+  if (
+    !(await isCurrentUserSuperAdmin()) &&
+    wouldRemoveLastAdmin(members, memberId, role)
+  ) {
     return { error: LAST_ADMIN_MESSAGE };
   }
 
@@ -57,7 +63,10 @@ export async function removeMemberAction(
   if (!members.some((m) => m.id === memberId)) {
     return { error: "That member was not found." };
   }
-  if (wouldRemoveLastAdmin(members, memberId, null)) {
+  if (
+    !(await isCurrentUserSuperAdmin()) &&
+    wouldRemoveLastAdmin(members, memberId, null)
+  ) {
     return { error: LAST_ADMIN_MESSAGE };
   }
 

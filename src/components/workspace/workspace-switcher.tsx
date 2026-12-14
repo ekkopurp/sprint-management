@@ -17,8 +17,10 @@ function currentSlug(pathname: string): string | null {
  */
 export function WorkspaceSwitcher({
   workspaces,
+  canCreateWorkspace = true,
 }: {
   workspaces: WorkspaceListItem[];
+  canCreateWorkspace?: boolean;
 }) {
   const pathname = usePathname();
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -96,15 +98,17 @@ export function WorkspaceSwitcher({
           </details>
         ) : null}
 
-        <div className="mt-2 border-t border-[var(--border)] pt-2">
-          <Link
-            href="/onboarding"
-            onClick={close}
-            className="block rounded-md px-2 py-1.5 text-sm font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
-          >
-            + Create workspace
-          </Link>
-        </div>
+        {canCreateWorkspace ? (
+          <div className="mt-2 border-t border-[var(--border)] pt-2">
+            <Link
+              href="/onboarding"
+              onClick={close}
+              className="block rounded-md px-2 py-1.5 text-sm font-medium text-[var(--accent)] hover:bg-[var(--surface-2)]"
+            >
+              + Create workspace
+            </Link>
+          </div>
+        ) : null}
       </div>
     </details>
   );

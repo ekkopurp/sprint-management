@@ -1,10 +1,15 @@
 import { cache } from "react";
+import { canCreateWorkspace } from "@/lib/rbac";
+import { ensureSuperAdminBootstrap } from "@/lib/super-admin/bootstrap";
 import { createClient } from "@/lib/supabase/server";
 import type {
+  AdminWorkspaceRow,
+  AppUserRow,
   InvitePreview,
   MemberRow,
   MyPendingInvite,
   PendingInviteRow,
+  UserMembershipRow,
   WorkspaceAccess,
   WorkspaceListItem,
 } from "@/types/app";
@@ -29,29 +34,73 @@ type MembershipRow = {
   } | null;
 };
 
-/** Every workspace the user belongs to, including archived (callers filter). */
+export const isCurrentUserSuperAdmin = cache(async (): Promise<boolean> => {
+  await ensureSuperAdminBootstrap();
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("is_super_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  return Boolean(data?.is_super_admin);
+});
+
+/** Memberships used for workspace-creation checks (not the Super Admin full list). */
+async function listOwnMemberships(
+  userId: string,
+): Promise<WorkspaceListItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("workspace_members")
+    .select("role, workspaces(id, name, slug, archived_at)")
+    .eq("user_id", userId);
+
+  if (error || !data) return [];
+
+  return (data as unknown as MembershipRow[])
+    .filter((row) => row.workspaces)
+    .map((row) => ({
+      id: row.workspaces!.id,
+      name: row.workspaces!.name,
+      slug: row.workspaces!.slug,
+      archived_at: row.workspaces!.archived_at,
+      role: row.role,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every workspace the user belongs to, including archived (callers filter). Super Admins see every workspace. */
 export const listMyWorkspaces = cache(
   async (userId: string): Promise<WorkspaceListItem[]> => {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("workspace_members")
-      .select("role, workspaces(id, name, slug, archived_at)")
-      .eq("user_id", userId);
+    if (await isCurrentUserSuperAdmin()) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("workspaces")
+        .select("id, name, slug, archived_at")
+        .order("name");
+      if (error || !data) return [];
+      return data.map((row) => ({
+        id: row.id as string,
+        name: row.name as string,
+        slug: row.slug as string,
+        archived_at: (row.archived_at as string | null) ?? null,
+        role: "admin" as const,
+      }));
+    }
 
-    if (error || !data) return [];
-
-    return (data as unknown as MembershipRow[])
-      .filter((row) => row.workspaces)
-      .map((row) => ({
-        id: row.workspaces!.id,
-        name: row.workspaces!.name,
-        slug: row.workspaces!.slug,
-        archived_at: row.workspaces!.archived_at,
-        role: row.role,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return listOwnMemberships(userId);
   },
 );
+
+export const currentUserCanCreateWorkspace = cache(async (): Promise<boolean> => {
+  const user = await getCurrentUser();
+  if (!user) return false;
+  const isSuperAdmin = await isCurrentUserSuperAdmin();
+  const memberships = await listOwnMemberships(user.id);
+  return canCreateWorkspace({ isSuperAdmin, memberships });
+});
 
 /** Workspace + the current user's role, or null if not a member (RLS hides it). */
 export const getWorkspaceAccess = cache(
@@ -62,20 +111,28 @@ export const getWorkspaceAccess = cache(
     const supabase = await createClient();
     const { data: workspace } = await supabase
       .from("workspaces")
-      .select("id, name, slug, archived_at")
+      .select("id, name, slug, archived_at, created_by")
       .eq("slug", slug)
       .maybeSingle();
     if (!workspace) return null;
 
+    const superAdmin = await isCurrentUserSuperAdmin();
     const { data: membership } = await supabase
       .from("workspace_members")
       .select("role")
       .eq("workspace_id", workspace.id)
       .eq("user_id", user.id)
       .maybeSingle();
-    if (!membership) return null;
+    if (!membership && !superAdmin) return null;
 
-    return { ...workspace, role: membership.role as WorkspaceRole };
+    return {
+      id: workspace.id,
+      name: workspace.name,
+      slug: workspace.slug,
+      archived_at: workspace.archived_at,
+      created_by: workspace.created_by ?? null,
+      role: superAdmin ? "admin" : (membership!.role as WorkspaceRole),
+    };
   },
 );
 
@@ -154,4 +211,96 @@ export async function previewInvite(
   const { data } = await supabase.rpc("preview_invite", { p_token: token });
   const rows = (data ?? []) as InvitePreview[];
   return rows[0] ?? null;
+}
+
+export async function listAllAppUsers(): Promise<AppUserRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, email, display_name, avatar_url, is_super_admin, created_at")
+    .order("email");
+  return (data ?? []) as AppUserRow[];
+}
+
+export async function getAppUser(userId: string): Promise<AppUserRow | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, email, display_name, avatar_url, is_super_admin, created_at")
+    .eq("id", userId)
+    .maybeSingle();
+  return (data as AppUserRow | null) ?? null;
+}
+
+export async function listMembershipsForUser(
+  userId: string,
+): Promise<UserMembershipRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("workspace_members")
+    .select("id, workspace_id, role, workspaces(name, slug, archived_at)")
+    .eq("user_id", userId);
+
+  type Row = {
+    id: string;
+    workspace_id: string;
+    role: WorkspaceRole;
+    workspaces: {
+      name: string;
+      slug: string;
+      archived_at: string | null;
+    } | null;
+  };
+
+  return ((data ?? []) as unknown as Row[])
+    .filter((row) => row.workspaces)
+    .map((row) => ({
+      member_id: row.id,
+      workspace_id: row.workspace_id,
+      workspace_name: row.workspaces!.name,
+      workspace_slug: row.workspaces!.slug,
+      archived_at: row.workspaces!.archived_at,
+      role: row.role,
+    }))
+    .sort((a, b) => a.workspace_name.localeCompare(b.workspace_name));
+}
+
+export async function listAllWorkspacesForAdmin(): Promise<AdminWorkspaceRow[]> {
+  const supabase = await createClient();
+  const [{ data: workspaces }, { data: members }, { data: profiles }] =
+    await Promise.all([
+      supabase
+        .from("workspaces")
+        .select("id, name, slug, created_by, archived_at, created_at")
+        .order("name"),
+      supabase.from("workspace_members").select("workspace_id"),
+      supabase.from("profiles").select("id, email, display_name"),
+    ]);
+
+  const counts = new Map<string, number>();
+  for (const row of members ?? []) {
+    const id = row.workspace_id as string;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  const labels = new Map<string, string>();
+  for (const profile of profiles ?? []) {
+    labels.set(
+      profile.id as string,
+      (profile.display_name as string | null) || (profile.email as string),
+    );
+  }
+
+  return (workspaces ?? []).map((row) => ({
+    id: row.id as string,
+    name: row.name as string,
+    slug: row.slug as string,
+    created_by: (row.created_by as string | null) ?? null,
+    creator_label: row.created_by
+      ? (labels.get(row.created_by as string) ?? "Former user")
+      : "Unknown",
+    archived_at: (row.archived_at as string | null) ?? null,
+    created_at: row.created_at as string,
+    member_count: counts.get(row.id as string) ?? 0,
+  }));
 }

@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser, requireWorkspaceAdmin, str } from "@/lib/actions/guards";
+import { canDeleteWorkspace } from "@/lib/rbac";
+import {
+  currentUserCanCreateWorkspace,
+  isCurrentUserSuperAdmin,
+} from "@/lib/workspaces/data";
 import {
   randomSlugSuffix,
   slugify,
@@ -25,6 +30,13 @@ export async function createWorkspaceAction(
   formData: FormData,
 ): Promise<ActionState> {
   const { supabase, user } = await requireUser();
+
+  if (!(await currentUserCanCreateWorkspace())) {
+    return {
+      error:
+        "Only workspace admins and Super Admins can create a workspace. Ask an admin for an invite.",
+    };
+  }
 
   const name = str(formData, "name").trim();
   const invalid = validateWorkspaceName(name);
@@ -108,4 +120,51 @@ export async function restoreWorkspaceAction(
   formData: FormData,
 ): Promise<ActionState> {
   return setArchived(str(formData, "workspace_slug"), false);
+}
+
+/**
+ * Permanently deletes a workspace and everything in it.
+ * The Admin who created it can delete it. A Super Admin can delete any workspace.
+ */
+export async function deleteWorkspaceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const slug = str(formData, "workspace_slug");
+  const guard = await requireWorkspaceAdmin(slug);
+  if ("error" in guard) return { error: guard.error };
+
+  const isSuperAdmin = await isCurrentUserSuperAdmin();
+  if (
+    !canDeleteWorkspace({
+      isSuperAdmin,
+      userId: guard.user.id,
+      createdBy: guard.workspace.created_by,
+      role: guard.workspace.role,
+    })
+  ) {
+    return {
+      error:
+        "Only the admin who created this workspace, or a Super Admin, can delete it.",
+    };
+  }
+
+  const typed = str(formData, "confirm_name").trim();
+  if (typed !== guard.workspace.name) {
+    return { error: "Type the workspace name to confirm deletion." };
+  }
+
+  const { data, error } = await guard.supabase
+    .from("workspaces")
+    .delete()
+    .eq("id", guard.workspace.id)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) {
+    return { error: "You are not allowed to delete this workspace." };
+  }
+
+  revalidatePath("/", "layout");
+  const returnTo = str(formData, "return_to");
+  redirect(returnTo === "/admin/workspaces" ? "/admin/workspaces" : "/home");
 }
