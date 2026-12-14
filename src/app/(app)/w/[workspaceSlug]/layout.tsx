@@ -39,7 +39,7 @@ async function WorkspaceGate({
     : undefined;
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       <WorkspaceNav
         slug={workspace.slug}
         canCreate={canCreate}

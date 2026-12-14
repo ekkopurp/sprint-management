@@ -140,8 +140,7 @@ export function BacklogSplitBoard({
       </p>
       {canEdit ? (
         <p className="text-sm text-[var(--muted)]">
-          Drag tickets between the backlog and upcoming sprints, or reorder within a list. View
-          role is read-only.
+          Drag tickets between the backlog and upcoming sprints, or reorder within a list.
         </p>
       ) : null}
 
