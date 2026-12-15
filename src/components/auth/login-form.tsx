@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
+export function LoginForm({
+  nextPath = "/home",
+  linkError = false,
+}: {
+  nextPath?: string;
+  linkError?: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,12 +69,24 @@ export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor="password"
-          className="text-sm font-medium text-[var(--ink)]"
-        >
-          Password
-        </label>
+        <div className="flex items-baseline justify-between gap-3">
+          <label
+            htmlFor="password"
+            className="text-sm font-medium text-[var(--ink)]"
+          >
+            Password
+          </label>
+          <Link
+            href={
+              nextPath === "/home"
+                ? "/forgot-password"
+                : `/forgot-password?next=${encodeURIComponent(nextPath)}`
+            }
+            className="text-sm font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <input
           id="password"
           name="password"
@@ -81,6 +99,16 @@ export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
           className="rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--ink)] outline-none ring-[var(--accent)] focus:ring-2"
         />
       </div>
+
+      {linkError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+        >
+          That email link is invalid or has expired. Use Forgot password to
+          send a new one.
+        </p>
+      ) : null}
 
       {error ? (
         <p

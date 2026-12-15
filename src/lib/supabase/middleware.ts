@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
 
-const AUTH_PATHS = ["/login", "/signup", "/auth/callback"];
+const AUTH_PATHS = ["/login", "/signup", "/forgot-password", "/auth/callback"];
 
 function isAuthPath(pathname: string): boolean {
   return AUTH_PATHS.some(
@@ -29,7 +29,7 @@ function isProtectedPath(pathname: string): boolean {
 /**
  * Refresh the Supabase session cookie, then:
  * - redirect unauthenticated users away from protected /(app) routes
- * - redirect authenticated users away from login/signup
+ * - redirect authenticated users away from login, signup, and forgot-password
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -69,6 +69,16 @@ export async function updateSession(request: NextRequest) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  // Recovery links land here only after the callback creates a session.
+  // Keep this off AUTH_PATHS so a signed-in person can choose a new password.
+  if (!user && pathname === "/reset-password") {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/forgot-password";
+    redirectUrl.search = "";
+    redirectUrl.searchParams.set("error", "link");
     return NextResponse.redirect(redirectUrl);
   }
 

@@ -6,7 +6,7 @@ import { safeNextPath } from "@/lib/safe-redirect";
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   return (
     <div>
@@ -26,10 +26,15 @@ export default function LoginPage({
 async function LoginFormFromParams({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const params = await searchParams;
   const nextPath = safeNextPath(params.next);
 
-  return <LoginForm nextPath={nextPath} />;
+  return (
+    <LoginForm
+      nextPath={nextPath}
+      linkError={params.error === "auth_callback"}
+    />
+  );
 }
