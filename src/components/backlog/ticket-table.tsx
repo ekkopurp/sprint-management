@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
+import { needsIntakeReview } from "@/lib/intake/review";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
@@ -75,6 +77,11 @@ export function TicketTable({
                   >
                     {ticket.title}
                   </Link>
+                  {needsIntakeReview(ticket) ? (
+                    <span className="ml-2 inline-flex">
+                      <NeedsReviewBadge />
+                    </span>
+                  ) : null}
                   {epic || ticketTags.length ? (
                     <div className="mt-1 flex flex-wrap items-center gap-1">
                       {epic ? (

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
+import { needsIntakeReview } from "@/lib/intake/review";
 import { AvatarChipList } from "@/components/ui/avatar-chip";
 import { TICKET_PRIORITY_LABELS } from "@/lib/tickets/options";
 import type { BacklogTicket, MemberRow, TagOption } from "@/types/app";
@@ -73,11 +75,16 @@ export function BacklogTicketPreview({
       draggable={draggable}
       onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
       onDragEnd={draggable ? onDragEnd : undefined}
-      className={`relative overflow-hidden rounded-md border border-[var(--border)] bg-white py-2.5 pl-3.5 pr-3 shadow-sm ${
+      className={`relative overflow-hidden rounded-md border bg-white py-2.5 pl-3.5 pr-3 shadow-sm ${
+        needsIntakeReview(ticket) ? "border-amber-300 bg-amber-50/40" : "border-[var(--border)]"
+      } ${
         draggable ? "cursor-grab active:cursor-grabbing" : ""
       } ${dragging ? "opacity-40" : ""}`}
     >
       <PriorityBar priority={ticket.priority} />
+      {needsIntakeReview(ticket) ? (
+        <span aria-hidden className="absolute inset-y-0 left-1 w-1 rounded-full bg-amber-500" />
+      ) : null}
 
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium leading-snug text-[var(--ink)]">
@@ -90,8 +97,9 @@ export function BacklogTicketPreview({
             {ticket.title}
           </Link>
         </p>
-        <div className="shrink-0">
+        <div className="flex shrink-0 flex-col items-end gap-1">
           <TypeBadge type={ticket.ticket_type} />
+          {needsIntakeReview(ticket) ? <NeedsReviewBadge /> : null}
         </div>
       </div>
 

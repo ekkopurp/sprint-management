@@ -6,6 +6,7 @@ import { requireTicketEditor, str } from "@/lib/actions/guards";
 import { parseCompleteChoice, parseSprintInput } from "@/lib/sprints/rules";
 import { isUuid } from "@/lib/tickets/options";
 import type { ActionState } from "@/types/app";
+import { flushTicketNotifications } from "@/lib/intake/notifications";
 
 function refresh(slug: string) {
   revalidatePath(`/w/${slug}`, "layout");
@@ -35,6 +36,7 @@ export async function createSprintWithDetailsAction(
   });
   if (error) return { error: friendlyError(error.message) };
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return {
     success: startNow
@@ -97,6 +99,7 @@ export async function startSprintAction(
   if (error) return { error: friendlyError(error.message) };
   if (!data?.length) return { error: "That sprint was not found, or you cannot change it." };
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return { success: "Sprint started. Tickets can now move across the board." };
 }
@@ -126,6 +129,7 @@ export async function completeSprintAction(
   });
   if (error) return { error: friendlyError(error.message) };
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   const moved = Number(data) || 0;
   return {
@@ -163,6 +167,7 @@ export async function moveBoardTicketAction(input: {
     return { error: friendlyError(error.message) };
   }
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return {};
 }
@@ -202,6 +207,7 @@ export async function moveBacklogTicketAction(input: {
     return { error: friendlyError(error.message) };
   }
 
+  await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return {};
 }

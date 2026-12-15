@@ -100,6 +100,15 @@ export function LoginForm({ nextPath = "/home" }: { nextPath?: string }) {
       </button>
 
       <p className="text-center text-sm text-[var(--muted)]">
+        <Link
+          href="/intake"
+          className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+        >
+          Submit a product request
+        </Link>
+      </p>
+
+      <p className="text-center text-sm text-[var(--muted)]">
         No account?{" "}
         <Link
           href={nextPath === "/home" ? "/signup" : `/signup?next=${encodeURIComponent(nextPath)}`}

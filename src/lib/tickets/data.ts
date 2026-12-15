@@ -18,6 +18,8 @@ export const TICKET_LIST_LIMIT = 300;
 const TICKET_COLUMNS =
   "id, number, title, description, ticket_type, priority, size, points, stage_id, sprint_id, epic_id, reporter_id, position, archived_at, created_at, updated_at";
 
+const TICKET_COLUMNS_WITH_INTAKE = `${TICKET_COLUMNS}, source, reviewed_at, request_count, submitter_name, submitter_email`;
+
 type TicketQueryRow = Omit<BacklogTicket, "tag_ids" | "assignee_ids">;
 
 function toBacklogTicketBase(row: TicketQueryRow): BacklogTicket {
@@ -234,7 +236,7 @@ export async function listTickets(
 
   let query = supabase
     .from("tickets")
-    .select(TICKET_COLUMNS)
+    .select(TICKET_COLUMNS_WITH_INTAKE)
     .eq("workspace_id", workspaceId);
 
   query = filters.archived
@@ -298,7 +300,37 @@ export async function listTickets(
       query = query.order("number", { ascending: false });
   }
 
-  const { data } = await query.limit(TICKET_LIST_LIMIT + 1);
+  const primary = await query.limit(TICKET_LIST_LIMIT + 1);
+  let data: unknown = primary.data;
+  const error = primary.error;
+  if (error) {
+    let fallback = supabase
+      .from("tickets")
+      .select(TICKET_COLUMNS)
+      .eq("workspace_id", workspaceId);
+    fallback = filters.archived
+      ? fallback.not("archived_at", "is", null)
+      : fallback.is("archived_at", null);
+    if (filters.type) fallback = fallback.eq("ticket_type", filters.type);
+    if (filters.priority) fallback = fallback.eq("priority", filters.priority);
+    if (filters.size === "none") fallback = fallback.is("size", null);
+    else if (filters.size) fallback = fallback.eq("size", filters.size);
+    if (onlyTicketIds) fallback = fallback.in("id", onlyTicketIds);
+    if (filters.epic === "none") fallback = fallback.is("epic_id", null);
+    else if (filters.epic !== "any") fallback = fallback.eq("epic_id", filters.epic);
+    if (filters.sprint === "backlog") fallback = fallback.is("sprint_id", null);
+    else if (filters.sprint === "in_sprint") fallback = fallback.not("sprint_id", "is", null);
+    else if (filters.sprint !== "any") fallback = fallback.eq("sprint_id", filters.sprint);
+    if (tagTicketIds) fallback = fallback.in("id", tagTicketIds);
+    if (filters.q) {
+      const asNumber = /^#?(\d{1,9})$/.exec(filters.q);
+      const clauses = [`title.ilike.%${filters.q}%`, `description.ilike.%${filters.q}%`];
+      if (asNumber) clauses.push(`number.eq.${asNumber[1]}`);
+      fallback = fallback.or(clauses.join(","));
+    }
+    const again = await fallback.order("number", { ascending: false }).limit(TICKET_LIST_LIMIT + 1);
+    data = again.data;
+  }
   let tickets = ((data ?? []) as unknown as TicketQueryRow[]).map(toBacklogTicketBase);
 
   // Unassigned filter: drop tickets that have any assignee row (when table exists).
@@ -323,12 +355,22 @@ export async function getTicketByNumber(
   ticketNumber: number,
 ): Promise<BacklogTicket | null> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const primary = await supabase
     .from("tickets")
-    .select(TICKET_COLUMNS)
+    .select(TICKET_COLUMNS_WITH_INTAKE)
     .eq("workspace_id", workspaceId)
     .eq("number", ticketNumber)
     .maybeSingle();
+  const data = primary.error
+    ? (
+        await supabase
+          .from("tickets")
+          .select(TICKET_COLUMNS)
+          .eq("workspace_id", workspaceId)
+          .eq("number", ticketNumber)
+          .maybeSingle()
+      ).data
+    : primary.data;
   if (!data) return null;
   const base = toBacklogTicketBase(data as unknown as TicketQueryRow);
   const { tickets } = await withAssigneesAndTags([base]);

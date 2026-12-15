@@ -14,6 +14,10 @@ Internal v1 uses **one** Vercel project and **one** Supabase project (no separat
 | `NEXT_PUBLIC_SITE_URL` | Your app URL (`http://localhost:3000` or the Vercel URL) | Invite links / auth redirects |
 | `CRON_SECRET` | Long random string you generate | `/api/cron/expire-invites` (Vercel Cron) |
 | `SUPER_ADMIN_EMAILS` | Comma-separated account emails | Grants Super Admin on sign-in (needs the service role key) |
+| `OPENAI_API_KEY` | OpenAI API key (optional) | Refine Ticket on `/intake`. Without it, the built-in checker runs |
+| `OPENAI_MODEL` | Model name (optional) | Defaults to `gpt-4o-mini` |
+| `RESEND_API_KEY` | Resend API key (optional) | Status emails when a subscribed ticket enters an active sprint or reaches Done |
+| `INTAKE_FROM_EMAIL` | Verified sender address (optional) | From address for those status emails |
 
 Copy `.env.example` to `.env.local` for local runs. Put the same names in the **Vercel** project env (Production). Cursor Cloud Agents can use the non-`NEXT_PUBLIC_` names; the browser still needs the `NEXT_PUBLIC_*` pair on Vercel.
 

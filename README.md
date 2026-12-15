@@ -20,6 +20,7 @@ Internal Project & Sprint Management app for Double the Donation.
 | [docs/env-and-hosting.md](docs/env-and-hosting.md) | One Vercel + one Supabase env map and cron |
 | [docs/rls-audit-phase6.md](docs/rls-audit-phase6.md) | RLS audit findings and P0 fixes |
 | [docs/super-admin.md](docs/super-admin.md) | Super Admin users, workspace access, and deletion |
+| [docs/product-ticket-intake.md](docs/product-ticket-intake.md) | Public product ticket intake, review flags, and status email |
 
 ### Secrets (never commit)
 

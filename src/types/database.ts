@@ -208,6 +208,11 @@ export interface Database {
           archived_at: string | null;
           created_at: string;
           updated_at: string;
+          source: string;
+          submitter_name: string | null;
+          submitter_email: string | null;
+          reviewed_at: string | null;
+          request_count: number;
         };
         Insert: {
           id?: string;
@@ -228,6 +233,11 @@ export interface Database {
           archived_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          source?: string;
+          submitter_name?: string | null;
+          submitter_email?: string | null;
+          reviewed_at?: string | null;
+          request_count?: number;
         };
         Update: Partial<Database["public"]["Tables"]["tickets"]["Insert"]>;
       };
