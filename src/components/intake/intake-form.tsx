@@ -12,6 +12,7 @@ import {
   validateAttachment,
   type IntakeFieldErrors,
 } from "@/lib/intake/validate";
+import type { IntakeTicketPlace } from "@/lib/intake/similar";
 import { TICKET_TYPES, TICKET_TYPE_LABELS } from "@/lib/tickets/options";
 import { TITLE_MAX } from "@/lib/tickets/validate";
 
@@ -24,6 +25,8 @@ type SimilarTicket = {
   ticketType: string;
   description: string;
   requestCount: number;
+  place: IntakeTicketPlace;
+  sprintName: string | null;
 };
 
 const labelClass = "text-sm font-medium text-[var(--ink)]";
@@ -34,6 +37,53 @@ function fieldError(errors: IntakeFieldErrors, key: keyof IntakeFieldErrors) {
       {errors[key]}
     </p>
   ) : null;
+}
+
+function placeLabel(ticket: SimilarTicket): string {
+  if (ticket.place === "sprint_backlog") {
+    return ticket.sprintName ? `Sprint backlog · ${ticket.sprintName}` : "Sprint backlog";
+  }
+  if (ticket.place === "backlog") return "Backlog";
+  return "Unassigned backlog";
+}
+
+function TicketPlaceFlag({ ticket }: { ticket: SimilarTicket }) {
+  if (ticket.place === "active_sprint") {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-950">
+          In progress
+        </span>
+        {ticket.sprintName ? <span className="text-xs text-[var(--muted)]">{ticket.sprintName}</span> : null}
+      </span>
+    );
+  }
+  return <span className="text-xs text-[var(--muted)]">{placeLabel(ticket)}</span>;
+}
+
+function SimilarTicketButton({
+  ticket,
+  onOpen,
+}: {
+  ticket: SimilarTicket;
+  onOpen: (ticket: SimilarTicket) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--surface)]"
+      onClick={() => onOpen(ticket)}
+    >
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-[var(--muted)]">#{ticket.number}</span>
+        <TicketPlaceFlag ticket={ticket} />
+      </span>
+      <span className="mt-1 block text-sm font-medium text-[var(--ink)]">{ticket.title}</span>
+      <span className="mt-1 block text-xs text-[var(--muted)]">
+        {ticket.requestCount} {ticket.requestCount === 1 ? "request" : "requests"}
+      </span>
+    </button>
+  );
 }
 
 export function IntakeForm() {
@@ -56,6 +106,8 @@ export function IntakeForm() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [refinedHtml, setRefinedHtml] = useState<string | null>(null);
   const [similar, setSimilar] = useState<SimilarTicket[]>([]);
+  const [epicTickets, setEpicTickets] = useState<SimilarTicket[]>([]);
+  const [searchingSimilar, setSearchingSimilar] = useState(false);
   const [similarNote, setSimilarNote] = useState("Choose a workspace, then start typing a title.");
   const [preview, setPreview] = useState<SimilarTicket | null>(null);
   const [addendum, setAddendum] = useState("");
@@ -95,9 +147,12 @@ export function IntakeForm() {
   }, [workspaceId]);
 
   useEffect(() => {
-    if (!workspaceId || (!title.trim() && !htmlToPlainText(description))) {
+    const hasQuery = Boolean(title.trim() || htmlToPlainText(description));
+    if (!workspaceId || (!hasQuery && !epicId)) {
       const handleEmpty = window.setTimeout(() => {
         setSimilar([]);
+        setEpicTickets([]);
+        setSearchingSimilar(false);
         setSimilarNote(
           workspaceId
             ? "Start typing a title or description to look for similar tickets."
@@ -106,34 +161,57 @@ export function IntakeForm() {
       }, 0);
       return () => window.clearTimeout(handleEmpty);
     }
+    let cancelled = false;
+    const searching = window.setTimeout(() => setSearchingSimilar(true), 0);
     const handle = window.setTimeout(() => {
       fetch("/api/intake/similar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId, title, description }),
+        body: JSON.stringify({ workspaceId, title, description, epicId }),
       })
         .then(async (response) => {
-          const body = (await response.json()) as { tickets?: SimilarTicket[]; error?: string };
+          if (cancelled) return;
+          const body = (await response.json()) as {
+            tickets?: SimilarTicket[];
+            epicTickets?: SimilarTicket[];
+            error?: string;
+          };
           if (!response.ok) {
             setSimilar([]);
+            setEpicTickets([]);
+            setSearchingSimilar(false);
             setSimilarNote(body.error || "Similar tickets could not be searched.");
             return;
           }
           const tickets = body.tickets ?? [];
+          const epicList = body.epicTickets ?? [];
           setSimilar(tickets);
+          setEpicTickets(epicList);
+          setSearchingSimilar(false);
           setSimilarNote(
-            tickets.length
-              ? "These unassigned tickets may already cover this request."
-              : "No similar unassigned tickets found.",
+            !hasQuery
+              ? "Start typing a title or description to look for similar tickets."
+              : tickets.length
+                ? "These tickets may already cover this request. In progress means the work is in an active sprint."
+                : epicList.length
+                  ? "No other similar tickets. Backlog tickets in this epic are listed below."
+                  : "No similar tickets found in the backlog or active sprints.",
           );
         })
         .catch(() => {
+          if (cancelled) return;
           setSimilar([]);
+          setEpicTickets([]);
+          setSearchingSimilar(false);
           setSimilarNote("Similar tickets could not be searched.");
         });
     }, 300);
-    return () => window.clearTimeout(handle);
-  }, [workspaceId, title, description]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(searching);
+      window.clearTimeout(handle);
+    };
+  }, [workspaceId, title, description, epicId]);
 
   const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
   const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
@@ -321,7 +399,7 @@ export function IntakeForm() {
           Product ticket intake
         </h1>
         <p className="mt-1 text-sm text-[var(--muted)]">
-          Submit a product request. You do not need an account. Similar unassigned tickets appear on the right.
+          Submit a product request. You do not need an account. Similar tickets from the backlog and active sprints appear on the right.
         </p>
       </div>
 
@@ -578,32 +656,55 @@ export function IntakeForm() {
           </button>
         </form>
 
-        <aside className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm" aria-labelledby="similar-heading">
-          <h2 id="similar-heading" className="text-base font-medium text-[var(--ink)]">
-            Similar tickets
-          </h2>
-          <p className="text-sm text-[var(--muted)]">{similarNote}</p>
-          <ul className="flex flex-col gap-2">
-            {similar.map((ticket) => (
-              <li key={ticket.id}>
-                <button
-                  type="button"
-                  className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-left hover:bg-[var(--surface)]"
-                  onClick={() => {
-                    setPreview(ticket);
-                    setModalMessage(null);
-                    setAddendum("");
-                  }}
-                >
-                  <span className="text-xs text-[var(--muted)]">#{ticket.number}</span>{" "}
-                  <span className="text-sm font-medium text-[var(--ink)]">{ticket.title}</span>
-                  <span className="mt-1 block text-xs text-[var(--muted)]">
-                    {ticket.requestCount} {ticket.requestCount === 1 ? "request" : "requests"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        <aside className="flex flex-col gap-5 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm" aria-labelledby="similar-heading">
+          <section className="flex flex-col gap-3" aria-labelledby="similar-heading">
+            <h2 id="similar-heading" className="text-base font-medium text-[var(--ink)]">
+              Similar tickets
+            </h2>
+            <p className="text-sm text-[var(--muted)]">{similarNote}</p>
+            <ul className="flex flex-col gap-2">
+              {similar.map((ticket) => (
+                <li key={ticket.id}>
+                  <SimilarTicketButton
+                    ticket={ticket}
+                    onOpen={(next) => {
+                      setPreview(next);
+                      setModalMessage(null);
+                      setAddendum("");
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+          {epicId ? (
+            <section className="flex flex-col gap-3 border-t border-[var(--border)] pt-4" aria-labelledby="epic-tickets-heading">
+              <h2 id="epic-tickets-heading" className="text-base font-medium text-[var(--ink)]">
+                Tickets in {epics.find((epic) => epic.id === epicId)?.title ?? "this epic"}
+              </h2>
+              <p className="text-sm text-[var(--muted)]">
+                {searchingSimilar && epicTickets.length === 0
+                  ? "Looking for backlog tickets in this epic."
+                  : epicTickets.length
+                    ? "Backlog tickets already in this epic."
+                    : "No backlog tickets are in this epic yet."}
+              </p>
+              <ul className="flex flex-col gap-2">
+                {epicTickets.map((ticket) => (
+                  <li key={ticket.id}>
+                    <SimilarTicketButton
+                      ticket={ticket}
+                      onOpen={(next) => {
+                        setPreview(next);
+                        setModalMessage(null);
+                        setAddendum("");
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </aside>
       </div>
 
@@ -623,6 +724,9 @@ export function IntakeForm() {
                 Close
               </button>
             </div>
+            <div className="mt-2">
+              <TicketPlaceFlag ticket={preview} />
+            </div>
             <p className="mt-1 text-xs text-[var(--muted)]">
               {preview.requestCount} {preview.requestCount === 1 ? "request" : "requests"}
             </p>
@@ -634,32 +738,44 @@ export function IntakeForm() {
                   : "<p>No description.</p>",
               }}
             />
-            <div className="mt-4 flex flex-col gap-2">
-              <label htmlFor="addendum" className={labelClass}>
-                Addendum
-              </label>
-              <textarea
-                id="addendum"
-                className={inputClass}
-                rows={4}
-                value={addendum}
-                onChange={(event) => setAddendum(event.target.value)}
-                placeholder="Add your context to this existing ticket"
-              />
-            </div>
-            {modalMessage ? (
-              <p role="status" className="mt-3 text-sm text-[var(--ink)]">
-                {modalMessage}
+            {preview.place === "unassigned_backlog" ? (
+              <>
+                <div className="mt-4 flex flex-col gap-2">
+                  <label htmlFor="addendum" className={labelClass}>
+                    Addendum
+                  </label>
+                  <textarea
+                    id="addendum"
+                    className={inputClass}
+                    rows={4}
+                    value={addendum}
+                    onChange={(event) => setAddendum(event.target.value)}
+                    placeholder="Add your context to this existing ticket"
+                  />
+                </div>
+                {modalMessage ? (
+                  <p role="status" className="mt-3 text-sm text-[var(--ink)]">
+                    {modalMessage}
+                  </p>
+                ) : null}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" className={primaryButtonClass} onClick={() => void submitAddendum()}>
+                    Add to this Ticket
+                  </button>
+                  <button type="button" className={secondaryButtonClass} onClick={() => void submitUpvote()}>
+                    Upvote this Ticket
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="mt-4 text-sm text-[var(--ink)]">
+                {preview.place === "active_sprint"
+                  ? "This ticket is already in progress on an active sprint. Read it before you submit a new request."
+                  : preview.place === "sprint_backlog"
+                    ? "This ticket is already in a sprint backlog. Read it before you submit a new request."
+                    : "This ticket is already in the backlog. You can add context or upvote a ticket that is still unassigned."}
               </p>
-            ) : null}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className={primaryButtonClass} onClick={() => void submitAddendum()}>
-                Add to this Ticket
-              </button>
-              <button type="button" className={secondaryButtonClass} onClick={() => void submitUpvote()}>
-                Upvote this Ticket
-              </button>
-            </div>
+            )}
           </div>
         </div>
       ) : null}

@@ -1,6 +1,11 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { htmlToPlainText, plainTextToHtml, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
-import { scoreSimilarTickets, type SimilarCandidate } from "@/lib/intake/similar";
+import {
+  buildSimilarSearchResult,
+  classifyIntakeTicketPlace,
+  type IntakeTicketPlace,
+  type LocatedCandidate,
+} from "@/lib/intake/similar";
 import {
   computeRequestCount,
   parseAddendumBody,
@@ -87,73 +92,174 @@ async function unassignedTicketIds(
   return new Set(ticketIds.filter((id) => !assigned.has(id)));
 }
 
+const SIMILAR_TICKET_COLUMNS =
+  "id, number, title, description, ticket_type, request_count, assignee_id, sprint_id, epic_id";
+
+type SimilarTicketRow = {
+  id: string;
+  number: number;
+  title: string;
+  description: string | null;
+  ticket_type: string;
+  request_count: number | null;
+  assignee_id: string | null;
+  sprint_id: string | null;
+  epic_id: string | null;
+};
+
+type SprintSearchRow = {
+  id: string;
+  name: string;
+  status: string;
+};
+
+export type SimilarTicketResult = {
+  id: string;
+  number: number;
+  title: string;
+  ticketType: string;
+  description: string;
+  requestCount: number;
+  place: IntakeTicketPlace;
+  sprintName: string | null;
+};
+
+function sprintStatus(value: string | null | undefined): "planned" | "active" | "completed" | null {
+  if (value === "planned" || value === "active" || value === "completed") return value;
+  return null;
+}
+
+function presentSimilarTicket(ticket: LocatedCandidate): SimilarTicketResult {
+  return {
+    id: ticket.id,
+    number: ticket.number,
+    title: ticket.title,
+    ticketType: ticket.ticket_type,
+    description: sanitizeIntakeHtml(ticket.description ?? ""),
+    requestCount: ticket.request_count,
+    place: ticket.place,
+    sprintName: ticket.sprint_name,
+  };
+}
+
 export async function searchSimilarTickets(input: {
   workspaceId: string;
   title: string;
   description: string;
+  epicId?: string;
 }): Promise<
-  | {
-      ok: true;
-      tickets: {
-        id: string;
-        number: number;
-        title: string;
-        ticketType: string;
-        description: string;
-        requestCount: number;
-      }[];
-    }
+  | { ok: true; tickets: SimilarTicketResult[]; epicTickets: SimilarTicketResult[] }
   | { ok: false; error: string; status: number }
 > {
   if (!isUuid(input.workspaceId)) return { ok: false, error: "Choose a workspace.", status: 400 };
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const epicId = input.epicId && isUuid(input.epicId) ? input.epicId : null;
+
+  const { data: sprintData, error: sprintError } = await admin
+    .from("sprints")
+    .select("id, name, status")
+    .eq("workspace_id", input.workspaceId);
+  if (sprintError) {
+    return {
+      ok: false,
+      error: missingSchema(sprintError.message) ? MIGRATION_HINT : "Similar tickets could not be searched.",
+      status: 500,
+    };
+  }
+
+  const sprints = new Map<string, SprintSearchRow>();
+  for (const sprint of (sprintData ?? []) as SprintSearchRow[]) {
+    sprints.set(sprint.id, sprint);
+  }
+  const openSprintIds = [...sprints.values()]
+    .filter((sprint) => sprint.status === "planned" || sprint.status === "active")
+    .map((sprint) => sprint.id);
+
+  const backlogQuery = admin
     .from("tickets")
-    .select("id, number, title, description, ticket_type, request_count, assignee_id")
+    .select(SIMILAR_TICKET_COLUMNS)
     .eq("workspace_id", input.workspaceId)
     .is("archived_at", null)
     .is("sprint_id", null)
     .order("number", { ascending: false })
     .limit(300);
-  if (error) {
+  const sprintTicketQuery = openSprintIds.length
+    ? admin
+        .from("tickets")
+        .select(SIMILAR_TICKET_COLUMNS)
+        .eq("workspace_id", input.workspaceId)
+        .is("archived_at", null)
+        .in("sprint_id", openSprintIds)
+        .order("number", { ascending: false })
+        .limit(300)
+    : Promise.resolve({ data: [] as SimilarTicketRow[], error: null });
+  const epicQuery = epicId
+    ? admin
+        .from("tickets")
+        .select(SIMILAR_TICKET_COLUMNS)
+        .eq("workspace_id", input.workspaceId)
+        .eq("epic_id", epicId)
+        .is("archived_at", null)
+        .order("number", { ascending: false })
+        .limit(80)
+    : Promise.resolve({ data: [] as SimilarTicketRow[], error: null });
+
+  const [backlogResult, sprintTicketResult, epicResult] = await Promise.all([
+    backlogQuery,
+    sprintTicketQuery,
+    epicQuery,
+  ]);
+  const queryError = backlogResult.error ?? sprintTicketResult.error ?? epicResult.error;
+  if (queryError) {
     return {
       ok: false,
-      error: missingSchema(error.message) ? MIGRATION_HINT : "Similar tickets could not be searched.",
+      error: missingSchema(queryError.message) ? MIGRATION_HINT : "Similar tickets could not be searched.",
       status: 500,
     };
   }
 
-  const rows = (data ?? []).filter((row) => !row.assignee_id);
+  const rowsById = new Map<string, SimilarTicketRow>();
+  for (const row of [
+    ...((backlogResult.data ?? []) as SimilarTicketRow[]),
+    ...((sprintTicketResult.data ?? []) as SimilarTicketRow[]),
+    ...((epicResult.data ?? []) as SimilarTicketRow[]),
+  ]) {
+    rowsById.set(row.id, row);
+  }
+  const rows = [...rowsById.values()];
   const unassigned = await unassignedTicketIds(
     admin,
-    rows.map((row) => row.id as string),
+    rows.filter((row) => !row.sprint_id).map((row) => row.id),
   );
-  const candidates: SimilarCandidate[] = rows
-    .filter((row) => unassigned.has(row.id as string))
-    .map((row) => ({
-      id: row.id as string,
-      number: row.number as number,
-      title: row.title as string,
-      description: (row.description as string | null) ?? null,
-      ticket_type: row.ticket_type as string,
+
+  const candidates: LocatedCandidate[] = [];
+  for (const row of rows) {
+    const sprint = row.sprint_id ? sprints.get(row.sprint_id) : undefined;
+    const place = classifyIntakeTicketPlace({
+      sprintId: row.sprint_id,
+      sprintStatus: sprint ? sprintStatus(sprint.status) : null,
+      hasAssignee: Boolean(row.assignee_id) || (!row.sprint_id && !unassigned.has(row.id)),
+    });
+    if (!place) continue;
+    candidates.push({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      description: row.description,
+      ticket_type: row.ticket_type,
       request_count: Number(row.request_count ?? 0),
-    }));
+      place,
+      sprint_name: place === "unassigned_backlog" ? null : (sprint?.name ?? null),
+      epic_id: row.epic_id,
+    });
+  }
 
-  const matches = scoreSimilarTickets(
-    { title: input.title, description: htmlToPlainText(input.description) || input.description },
-    candidates,
-  );
-
+  const description = htmlToPlainText(input.description) || input.description;
+  const result = buildSimilarSearchResult({ title: input.title, description }, candidates, epicId);
   return {
     ok: true,
-    tickets: matches.map((match) => ({
-      id: match.id,
-      number: match.number,
-      title: match.title,
-      ticketType: match.ticket_type,
-      description: sanitizeIntakeHtml(match.description ?? ""),
-      requestCount: match.request_count,
-    })),
+    tickets: result.matches.map(presentSimilarTicket),
+    epicTickets: result.epicTickets.map(presentSimilarTicket),
   };
 }
 
