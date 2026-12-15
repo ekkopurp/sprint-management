@@ -6,6 +6,22 @@ export function memberLabel(
   return member.display_name || member.email;
 }
 
+/**
+ * Name to show when assigning someone. Never the email address.
+ * A profile that only stored the mailbox falls back to a short label.
+ */
+export function assigneeDisplayName(
+  member: Pick<MemberRow, "display_name" | "email">,
+): string {
+  const name = member.display_name?.trim() ?? "";
+  const email = member.email.trim();
+  const local = email.split("@")[0] ?? "";
+  if (name && !name.includes("@") && name.toLowerCase() !== email.toLowerCase() && name.toLowerCase() !== local.toLowerCase()) {
+    return name;
+  }
+  return "Unnamed member";
+}
+
 /** Calendar range for a sprint header, e.g. "12/10/26 - 12/23/26". */
 export function formatSprintRange(start: string | null, end: string | null): string {
   const a = start ? shortCalendarDate(start) : null;
