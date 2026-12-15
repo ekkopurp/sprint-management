@@ -16,6 +16,7 @@ import {
   type IntakeFieldErrors,
 } from "@/lib/intake/validate";
 import { isUuid } from "@/lib/tickets/options";
+import { DESCRIPTION_STORED_MAX } from "@/lib/tickets/validate";
 
 const MIGRATION_HINT =
   "Ticket intake is not ready yet. Apply supabase/migrations/20261214160000_product_ticket_intake.sql, then try again.";
@@ -469,8 +470,10 @@ export async function addTicketAddendum(input: {
   const existing = (ticket.description as string | null) ?? "";
   const prefix = existing && !/<[a-z]/i.test(existing) ? plainTextToHtml(existing) : existing;
   const addition = `<h3>Addendum from ${plainTextToHtml(submitter.name).replace(/<\/?p>/g, "")}</h3>${plainTextToHtml(body.body)}`;
-  const nextDescription = `${prefix}${addition}`.slice(0, 40000);
-  await admin.from("tickets").update({ description: nextDescription }).eq("id", input.ticketId);
+  const nextDescription = `${prefix}${addition}`;
+  if (nextDescription.length <= DESCRIPTION_STORED_MAX) {
+    await admin.from("tickets").update({ description: nextDescription }).eq("id", input.ticketId);
+  }
   await subscribe(admin, input.ticketId, submitter.email);
   const requestCount = await refreshRequestCount(admin, input.ticketId);
   return { ok: true, requestCount };

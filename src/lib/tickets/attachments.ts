@@ -5,6 +5,8 @@ import {
   isPendingImageToken,
   replacePendingImage,
   stripPendingImages,
+  takeEmbeddedDataImages,
+  type EmbeddedImage,
 } from "@/lib/tickets/description-images";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -63,6 +65,36 @@ async function uploadOne(
   return data.id as string;
 }
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+async function uploadEmbeddedImages(
+  admin: ReturnType<typeof createAdminClient>,
+  ticketId: string,
+  images: EmbeddedImage[],
+  html: string,
+  warnings: string[],
+): Promise<string> {
+  let next = html;
+  for (const image of images) {
+    if (image.bytes.byteLength <= 0) {
+      warnings.push("A pasted image was empty.");
+      continue;
+    }
+    if (image.bytes.byteLength > MAX_IMAGE_BYTES) {
+      warnings.push("Each pasted image can be at most 10 MB.");
+      continue;
+    }
+    const file = new File([new Uint8Array(image.bytes)], image.name, { type: image.type });
+    const id = await uploadOne(admin, ticketId, file);
+    if (!id) {
+      warnings.push("A pasted image could not be saved.");
+      continue;
+    }
+    next = replacePendingImage(next, image.token, id);
+  }
+  return next;
+}
+
 /**
  * Uploads inline description images and side-rail attachments, then returns
  * description HTML that is safe to store.
@@ -73,15 +105,16 @@ export async function finalizeTicketMedia(options: {
   formData: FormData;
 }): Promise<{ description: string | null; warning: string | null }> {
   const raw = options.description ?? "";
+  const embedded = takeEmbeddedDataImages(raw);
   const tokens = options.formData.getAll("inline_tokens").map(String);
   const inlineFiles = filesNamed(options.formData, "inline_images");
   const attachments = filesNamed(options.formData, "attachments");
 
-  if (!tokens.length && !attachments.length) {
-    return { description: prepareDescription(raw), warning: null };
+  if (!tokens.length && !attachments.length && !embedded.images.length) {
+    return { description: prepareDescription(embedded.html), warning: null };
   }
 
-  let html = raw;
+  let html = embedded.html;
   const warnings: string[] = [];
   let admin: ReturnType<typeof createAdminClient>;
   try {
@@ -92,6 +125,8 @@ export async function finalizeTicketMedia(options: {
       warning: "Images could not be saved. The ticket text was saved without them.",
     };
   }
+
+  html = await uploadEmbeddedImages(admin, options.ticketId, embedded.images, html, warnings);
 
   const count = Math.max(tokens.length, inlineFiles.length);
   for (let index = 0; index < count; index += 1) {
