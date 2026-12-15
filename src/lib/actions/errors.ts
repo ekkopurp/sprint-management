@@ -18,6 +18,9 @@ export function friendlyError(message: string): string {
   if (message.includes("epics_description_length")) {
     return "The epic description is too long.";
   }
+  if (message.includes("tickets_description_length")) {
+    return "The description is too long to save. Apply supabase/migrations/20261215150000_ticket_description_limit.sql in the Supabase SQL Editor, then try again.";
+  }
   if (message.includes("epics_color_format") || message.includes("tags_color_format")) {
     return "Choose a colour from the list.";
   }

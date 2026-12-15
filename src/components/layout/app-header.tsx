@@ -45,10 +45,10 @@ async function UserMenu() {
       </span>
       {(await isCurrentUserSuperAdmin()) ? (
         <Link
-          href="/admin"
+          href="/admin/users"
           className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
         >
-          Admin
+          Manage Users
         </Link>
       ) : null}
       <Link

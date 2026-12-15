@@ -6,11 +6,10 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
     // Server Actions reject bodies over 1 MB before the action can return a
-    // form message. Profile photos are allowed up to 2 MB, plus multipart
-    // overhead, so the cap sits above that. The form still blocks anything
-    // larger before it is sent.
+    // form message. Profile photos are allowed up to 2 MB. Pasted ticket
+    // screenshots are larger, and several can be saved on one ticket.
     serverActions: {
-      bodySizeLimit: "3mb",
+      bodySizeLimit: "25mb",
     },
   },
   cacheComponents: true,

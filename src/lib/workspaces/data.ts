@@ -3,6 +3,8 @@ import { canCreateWorkspace } from "@/lib/rbac";
 import { ensureSuperAdminBootstrap } from "@/lib/super-admin/bootstrap";
 import { createClient } from "@/lib/supabase/server";
 import type {
+  AdminMembershipRow,
+  AdminPendingInvite,
   AdminWorkspaceRow,
   AppUserRow,
   InvitePreview,
@@ -263,6 +265,79 @@ export async function listMembershipsForUser(
       role: row.role,
     }))
     .sort((a, b) => a.workspace_name.localeCompare(b.workspace_name));
+}
+
+type MembershipJoin = {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  role: WorkspaceRole;
+  workspaces: {
+    name: string;
+    slug: string;
+    archived_at: string | null;
+  } | null;
+};
+
+/** Every workspace membership, for the Super Admin directory. */
+export async function listAllUserMemberships(): Promise<AdminMembershipRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("workspace_members")
+    .select("id, user_id, workspace_id, role, workspaces(name, slug, archived_at)");
+
+  return ((data ?? []) as unknown as MembershipJoin[])
+    .filter((row) => row.workspaces)
+    .map((row) => ({
+      user_id: row.user_id,
+      member_id: row.id,
+      workspace_id: row.workspace_id,
+      workspace_name: row.workspaces!.name,
+      workspace_slug: row.workspaces!.slug,
+      archived_at: row.workspaces!.archived_at,
+      role: row.role,
+    }))
+    .sort((a, b) => a.workspace_name.localeCompare(b.workspace_name));
+}
+
+type InviteJoin = {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  expires_at: string;
+  workspace_id: string;
+  workspaces: {
+    name: string;
+    slug: string;
+    archived_at: string | null;
+  } | null;
+};
+
+/** Pending invites in every workspace. Super Admin only (RLS). */
+export async function listAllPendingInvites(): Promise<AdminPendingInvite[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("invites")
+    .select("id, email, role, expires_at, workspace_id, workspaces(name, slug, archived_at)")
+    .eq("status", "pending");
+
+  return ((data ?? []) as unknown as InviteJoin[])
+    .filter((row) => row.workspaces)
+    .map((row) => ({
+      id: row.id,
+      email: row.email,
+      role: row.role,
+      expires_at: row.expires_at,
+      workspace_id: row.workspace_id,
+      workspace_name: row.workspaces!.name,
+      workspace_slug: row.workspaces!.slug,
+      archived_at: row.workspaces!.archived_at,
+    }))
+    .sort((a, b) => {
+      const byEmail = a.email.localeCompare(b.email);
+      if (byEmail !== 0) return byEmail;
+      return a.workspace_name.localeCompare(b.workspace_name);
+    });
 }
 
 export async function listAllWorkspacesForAdmin(): Promise<AdminWorkspaceRow[]> {

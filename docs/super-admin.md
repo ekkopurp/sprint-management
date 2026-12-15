@@ -14,7 +14,19 @@ Super Admin is an app-wide role. It is separate from the workspace roles Admin, 
 - Grant or remove Super Admin access. The app keeps at least one Super Admin.
 - Add someone by email to several workspaces. Existing accounts are added immediately. An email with no account gets an invite link for each selected workspace.
 
-The Super Admin screens are at `/admin`. The header shows **Admin** only for Super Admins.
+The Super Admin screens are at `/admin`. The header shows **Manage Users** only for Super Admins.
+
+**Manage Users** (`/admin/users`) is a table of every account. Each row shows the workspaces that person can open and their permission in each one (Admin, Edit, or View). From that table a Super Admin can:
+
+- Add a person by email to one or more workspaces. An existing account is added immediately. An email with no account gets an invite link for each selected workspace.
+- Change a permission. The new permission saves as soon as it is chosen.
+- Grant access to another workspace.
+- Remove access to one workspace.
+- Remove a person from every workspace and cancel their pending invites. Their sign-in stays, and Super Admin access is unchanged, so they can be added again.
+- Grant or remove Super Admin access.
+- Cancel a pending invite that has not been accepted yet.
+
+Open a person’s name for the same controls on a single page, including adding them to several workspaces in one step.
 
 ## Workspace creation and deletion
 
@@ -41,4 +53,4 @@ set is_super_admin = true
 where lower(email) = lower('you@company.com');
 ```
 
-After the first Super Admin exists, they can grant Super Admin access to other accounts from **Admin → Users**.
+After the first Super Admin exists, they can grant Super Admin access to other accounts from **Manage Users**.

@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { AssigneePicker } from "@/components/backlog/assignee-picker";
 import { TagPicker } from "@/components/backlog/tag-picker";
 import { SprintGroupPicker } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
@@ -11,7 +12,6 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/componen
 import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
 import type { TicketAttachmentView } from "@/lib/actions/ticket-panel";
 import { epicOptionLabel } from "@/lib/epics/rules";
-import { memberLabel } from "@/lib/format";
 import {
   TICKET_PRIORITIES,
   TICKET_PRIORITY_LABELS,
@@ -236,7 +236,7 @@ export function TicketForm({
           </p>
         ) : null}
         <p className="text-xs text-[var(--muted)]">
-          Up to {DESCRIPTION_MAX.toLocaleString()} characters. Images in the text are separate from attached images.
+          Up to {DESCRIPTION_MAX.toLocaleString()} characters of text. Paste screenshots into the description; images do not count toward that limit.
         </p>
       </div>
 
@@ -295,40 +295,19 @@ export function TicketForm({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1.5 sm:col-span-1">
-          <span className={labelClass} id={id("assignees-label")}>
-            Assignees{" "}
-            <span className="font-normal text-[var(--muted)]">(optional)</span>
-          </span>
-          <div
-            role="group"
-            aria-labelledby={id("assignees-label")}
-            className="flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-md border border-[var(--border)] bg-white px-3 py-2"
-          >
-            {members.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No members yet.</p>
-            ) : (
-              members.map((member) => {
-                const checked = ticket?.assignee_ids.includes(member.user_id) ?? false;
-                return (
-                  <label
-                    key={member.user_id}
-                    className="flex cursor-pointer items-center gap-2 text-sm text-[var(--ink)]"
-                  >
-                    <input
-                      type="checkbox"
-                      name="assignee_ids"
-                      value={member.user_id}
-                      defaultChecked={checked}
-                    />
-                    {memberLabel(member)}
-                  </label>
-                );
-              })
-            )}
-          </div>
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <span className={labelClass} id={id("assignees-label")}>
+          Assignees <span className="font-normal text-[var(--muted)]">(optional)</span>
+        </span>
+        <AssigneePicker
+          key={mode === "create" ? `create-${pickerKey}` : ticket?.id}
+          members={members}
+          selectedIds={ticket?.assignee_ids ?? []}
+          labelledBy={id("assignees-label")}
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={id("sprint")} className={labelClass}>
             Sprint

@@ -78,6 +78,23 @@ export type UserMembershipRow = {
   role: WorkspaceRole;
 };
 
+/** One membership, tagged with the account it belongs to. */
+export type AdminMembershipRow = UserMembershipRow & {
+  user_id: string;
+};
+
+/** A pending invite across any workspace, for the Super Admin directory. */
+export type AdminPendingInvite = {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  expires_at: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  archived_at: string | null;
+};
+
 export type AdminWorkspaceRow = {
   id: string;
   name: string;
