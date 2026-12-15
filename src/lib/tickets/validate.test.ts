@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COMMENT_MAX,
+  DESCRIPTION_MAX,
   TITLE_MAX,
   parseAssigneeIds,
   parseShortName,
@@ -87,6 +88,20 @@ describe("parseTicketInput", () => {
     const result = parseTicketInput(get, getAll);
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.assignee_ids).toEqual([UUID]);
+  });
+
+  it("accepts a short note with a large pasted image", () => {
+    const description = `<p>Button is misaligned</p><img src="data:image/png;base64,${"A".repeat(25_000)}" alt="">`;
+    const result = parseTicketInput(form({ description, tags_mode: "chips" }).get);
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects description text over the limit", () => {
+    const result = parseTicketInput(
+      form({ description: "x".repeat(DESCRIPTION_MAX + 1), tags_mode: "chips" }).get,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain(String(DESCRIPTION_MAX));
   });
 
   it("requires a title and enforces its length", () => {

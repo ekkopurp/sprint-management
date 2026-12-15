@@ -230,7 +230,7 @@ export function TicketForm({
           </p>
         ) : null}
         <p className="text-xs text-[var(--muted)]">
-          Up to {DESCRIPTION_MAX.toLocaleString()} characters. Images in the text are separate from attached images.
+          Up to {DESCRIPTION_MAX.toLocaleString()} characters of text. Paste screenshots into the description; images do not count toward that limit.
         </p>
       </div>
 

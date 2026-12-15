@@ -1,12 +1,12 @@
 import { isTicketType, isUuid } from "@/lib/tickets/options";
-import { DESCRIPTION_MAX, TITLE_MAX } from "@/lib/tickets/validate";
+import { TITLE_MAX } from "@/lib/tickets/validate";
 import type { TicketType } from "@/types/database";
 import { htmlToPlainText, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
 
 export const SUBMITTER_NAME_MAX = 80;
 export const SUBMITTER_EMAIL_MAX = 254;
 export const ADDENDUM_MAX = 5000;
-export const INTAKE_DESCRIPTION_MAX = DESCRIPTION_MAX;
+export const INTAKE_DESCRIPTION_MAX = 20_000;
 export const MAX_ATTACHMENTS = 5;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 

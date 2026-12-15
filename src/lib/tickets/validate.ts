@@ -6,10 +6,14 @@ import {
   isTicketType,
   isUuid,
 } from "@/lib/tickets/options";
+import { descriptionTextLength } from "@/lib/tickets/description-images";
 import { parseTicketTags, type NewTagInput } from "@/lib/tickets/tags";
 
 export const TITLE_MAX = 200;
-export const DESCRIPTION_MAX = 20000;
+/** Visible description text. Pasted images are stored separately and are not included. */
+export const DESCRIPTION_MAX = 100_000;
+/** Stored HTML, including image addresses, after pasted images have been saved. */
+export const DESCRIPTION_STORED_MAX = 200_000;
 export const COMMENT_MAX = 5000;
 
 export type TicketInput = {
@@ -74,10 +78,12 @@ export function parseTicketInput(
   }
 
   const description = get("description").trim();
-  if (description.length > DESCRIPTION_MAX) {
+  // Count the words the person typed. A pasted screenshot is image data inside the
+  // HTML and is saved as an attachment, so it must not use up this allowance.
+  if (descriptionTextLength(description) > DESCRIPTION_MAX) {
     return {
       ok: false,
-      error: `Description can be at most ${DESCRIPTION_MAX} characters.`,
+      error: `Description can be at most ${DESCRIPTION_MAX} characters. Pasted images do not count toward that limit.`,
     };
   }
 
