@@ -5,10 +5,12 @@ import { OtherSprintsDisclosure } from "@/components/board/other-sprints";
 import { sprintBoardMainClass } from "@/components/board/board-frame";
 import { SprintBoard, type SprintLane } from "@/components/board/sprint-board";
 import { NewSprintButton } from "@/components/board/sprint-header-actions";
+import { SprintGroupFilterBar } from "@/components/sprint-groups/sprint-group-filter";
 import type { AvatarPerson } from "@/components/ui/avatar-chip";
 import { applyBoardMove, type BoardMove } from "@/lib/board/columns";
+import { filterBySprintGroup, type SprintGroupFilter } from "@/lib/sprint-groups/rules";
 import { DEFAULT_KANBAN_STAGES } from "@/types/app";
-import type { BoardEpic, BoardTicket, SprintRecord, StageRow } from "@/types/app";
+import type { BoardEpic, BoardTicket, SprintGroupOption, SprintRecord, StageRow } from "@/types/app";
 
 const STAGES: StageRow[] = DEFAULT_KANBAN_STAGES.map((stage, index) => ({
   id: `stage-${index + 1}`,
@@ -97,9 +99,15 @@ function card(
     sprint_id: sprintId,
     assignee_ids: ["user-1"],
     epic_id: null,
+    sprint_group_ids: [],
     ...opts,
   };
 }
+
+const DEMO_GROUPS: SprintGroupOption[] = [
+  { id: "11111111-1111-4111-8111-111111111101", name: "Platform", archived: false },
+  { id: "11111111-1111-4111-8111-111111111102", name: "Growth", archived: false },
+];
 
 const INITIAL_TICKETS: BoardTicket[] = [
   card("t1", 13004, "Registration count upper limit is not inclusive", 0, SPRINTS[0].id, {
@@ -107,15 +115,21 @@ const INITIAL_TICKETS: BoardTicket[] = [
     epic_id: "epic-modules",
     ticket_type: "bug",
     priority: "high",
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111101"],
   }),
   card("t2", 12943, "Support plaintext company entries in bulk edit", 1, SPRINTS[0].id, {
     points: 5,
     epic_id: "epic-giving",
     assignee_ids: ["user-2"],
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111102"],
   }),
   card("t3", 13029, "Accessibility requirements for custom questions", 0, SPRINTS[1].id, {
     points: 2,
     epic_id: "epic-modules",
+    sprint_group_ids: [
+      "11111111-1111-4111-8111-111111111101",
+      "11111111-1111-4111-8111-111111111102",
+    ],
   }),
   card("t4", 12740, "Outreach center end-of-year template", 1, SPRINTS[1].id, {
     points: 3,
@@ -150,10 +164,12 @@ const INITIAL_TICKETS: BoardTicket[] = [
 /** Public fixture of the combined sprint board. Drag stays in memory. */
 export function SprintBoardDemo() {
   const [tickets, setTickets] = useState(INITIAL_TICKETS);
+  const [group, setGroup] = useState<SprintGroupFilter>("any");
   const active = SPRINTS.filter((sprint) => sprint.status === "active");
+  const visible = filterBySprintGroup(tickets, group);
   const lanes: SprintLane[] = active.map((sprint) => ({
     sprint,
-    tickets: tickets.filter((ticket) => ticket.sprint_id === sprint.id),
+    tickets: visible.filter((ticket) => ticket.sprint_id === sprint.id),
     canChangeStage: true,
     canMoveSprint: true,
     unfinished: tickets
@@ -181,6 +197,7 @@ export function SprintBoardDemo() {
             </div>
             <NewSprintButton workspaceSlug="demo" />
           </div>
+          <SprintGroupFilterBar groups={DEMO_GROUPS} current={group} onSelect={setGroup} />
           <SprintBoard
             workspaceSlug="demo"
             stages={STAGES}
@@ -188,6 +205,7 @@ export function SprintBoardDemo() {
             sprints={SPRINTS}
             assigneesById={PEOPLE}
             epics={EPICS}
+            groups={DEMO_GROUPS}
             candidates={[]}
             candidatesCapped={false}
             canEdit

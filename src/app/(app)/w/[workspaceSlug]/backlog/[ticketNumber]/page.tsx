@@ -14,6 +14,7 @@ import { cardClass } from "@/components/ui/styles";
 import { mentionHandleFor } from "@/lib/comments/mentions";
 import { formatTimestamp, memberLabel } from "@/lib/format";
 import { canAdmin, canComment, canEditTickets } from "@/lib/rbac";
+import { listWorkspaceSprintGroups } from "@/lib/sprint-groups/data";
 import {
   getTicketByNumber,
   listEpicOptions,
@@ -57,15 +58,17 @@ async function Ticket({
   const ticket = await getTicketByNumber(workspace.id, Number(ticketNumber));
   if (!ticket) notFound();
 
-  const [members, sprints, epics, tagResult, comments, intake] = await Promise.all([
+  const [members, sprints, epics, tagResult, groupResult, comments, intake] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
+    listWorkspaceSprintGroups(workspace.id),
     listTicketComments(ticket.id),
     loadIntakeTicketDetails(ticket.id),
   ]);
   const tags = tagResult.tags;
+  const sprintGroups = groupResult.groups;
 
   const live = !workspace.archived_at;
   const canEdit = canEditTickets(workspace.role) && live;
@@ -225,6 +228,8 @@ async function Ticket({
           epics={epics}
           tags={tags}
           tagsUnavailable={tagResult.unavailable}
+          sprintGroups={sprintGroups}
+          sprintGroupsUnavailable={groupResult.unavailable}
           ticket={ticket}
           attachments={attachmentViews}
           belowFields={supplemental}
@@ -237,6 +242,7 @@ async function Ticket({
           sprints={sprints}
           epics={epics}
           tags={tags}
+          sprintGroups={sprintGroups}
           attachments={attachmentViews}
           fillHeight={false}
           belowFields={supplemental}

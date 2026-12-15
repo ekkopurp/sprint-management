@@ -6,8 +6,10 @@ import {
   BacklogTicketPreview,
 } from "@/components/backlog/backlog-ticket-preview";
 import { TagPicker } from "@/components/backlog/tag-picker";
+import { SprintGroupFilterBar } from "@/components/sprint-groups/sprint-group-filter";
 import { ModalShell } from "@/components/ui/modal-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
+import { filterBySprintGroup, type SprintGroupFilter } from "@/lib/sprint-groups/rules";
 import { nextTagColor } from "@/lib/tickets/tags";
 import {
   applyBacklogMove,
@@ -17,7 +19,13 @@ import {
   sprintDurationLabel,
   type BacklogMove,
 } from "@/lib/backlog/columns";
-import type { BacklogTicket, MemberRow, SprintRecord, TagOption } from "@/types/app";
+import type {
+  BacklogTicket,
+  MemberRow,
+  SprintGroupOption,
+  SprintRecord,
+  TagOption,
+} from "@/types/app";
 import type { TicketPriority, TicketType } from "@/types/database";
 
 const DEMO_MEMBERS: MemberRow[] = [
@@ -96,6 +104,7 @@ function seedTicket(opts: {
   ticket_type?: TicketType;
   priority?: TicketPriority;
   tag_ids?: string[];
+  sprint_group_ids?: string[];
 }): BacklogTicket {
   return {
     id: opts.id,
@@ -116,6 +125,7 @@ function seedTicket(opts: {
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
     tag_ids: opts.tag_ids ?? [],
+    sprint_group_ids: opts.sprint_group_ids ?? [],
   };
 }
 
@@ -129,6 +139,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     ticket_type: "story",
     priority: "high",
     tag_ids: ["tag-frontend", "tag-wgi"],
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111101"],
   }),
   seedTicket({
     id: "t2",
@@ -139,6 +150,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     ticket_type: "bug",
     priority: "medium",
     tag_ids: ["tag-frontend"],
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111102"],
   }),
   seedTicket({
     id: "t3",
@@ -159,6 +171,7 @@ const SEED_TICKETS: BacklogTicket[] = [
     ticket_type: "task",
     priority: "high",
     tag_ids: ["tag-freeze", "tag-ops"],
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111101"],
   }),
   seedTicket({
     id: "t5",
@@ -169,6 +182,10 @@ const SEED_TICKETS: BacklogTicket[] = [
     ticket_type: "bug",
     priority: "medium",
     tag_ids: ["tag-freeze"],
+    sprint_group_ids: [
+      "11111111-1111-4111-8111-111111111101",
+      "11111111-1111-4111-8111-111111111102",
+    ],
   }),
   seedTicket({
     id: "t6",
@@ -179,7 +196,13 @@ const SEED_TICKETS: BacklogTicket[] = [
     ticket_type: "story",
     priority: "low",
     tag_ids: ["tag-frontend"],
+    sprint_group_ids: ["11111111-1111-4111-8111-111111111102"],
   }),
+];
+
+const DEMO_GROUPS: SprintGroupOption[] = [
+  { id: "11111111-1111-4111-8111-111111111101", name: "Platform", archived: false },
+  { id: "11111111-1111-4111-8111-111111111102", name: "Growth", archived: false },
 ];
 
 /**
@@ -192,6 +215,7 @@ export function BacklogSplitDemo() {
   const [tags, setTags] = useState(DEMO_TAGS);
   const [canEdit, setCanEdit] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [group, setGroup] = useState<SprintGroupFilter>("any");
   const [menuOpen, setMenuOpen] = useState(false);
   const [modal, setModal] = useState<"ticket" | "sprint" | null>(null);
   const nextNumber = useRef(12986);
@@ -370,8 +394,11 @@ export function BacklogSplitDemo() {
         </p>
       ) : null}
 
+      <SprintGroupFilterBar groups={DEMO_GROUPS} current={group} onSelect={setGroup} />
+
       <DemoSplitBoard
-        tickets={tickets}
+        tickets={filterBySprintGroup(tickets, group)}
+        sprintGroups={DEMO_GROUPS}
         plannedSprints={sprints}
         members={DEMO_MEMBERS}
         tags={tags}
@@ -625,6 +652,7 @@ function DemoSplitBoard({
   plannedSprints,
   members,
   tags,
+  sprintGroups = [],
   canEdit,
   onLocalMove,
   onStart,
@@ -633,6 +661,7 @@ function DemoSplitBoard({
   plannedSprints: SprintRecord[];
   members: MemberRow[];
   tags: TagOption[];
+  sprintGroups?: SprintGroupOption[];
   canEdit: boolean;
   onLocalMove: (move: BacklogMove) => void;
   onStart: (sprintId: string) => void;
@@ -726,6 +755,7 @@ function DemoSplitBoard({
                 ticket={ticketRow}
                 assignees={assigneesForTicket(ticketRow, members)}
                 tags={tags}
+                sprintGroups={sprintGroups}
                 dragging={draggingId === ticketRow.id}
                 draggable={canEdit}
                 onDragStart={(id, event) => {
@@ -806,6 +836,7 @@ function DemoSplitBoard({
                           ticket={ticketRow}
                           assignees={assigneesForTicket(ticketRow, members)}
                           tags={tags}
+                          sprintGroups={sprintGroups}
                           dragging={draggingId === ticketRow.id}
                           draggable={canEdit}
                           onDragStart={(id, event) => {

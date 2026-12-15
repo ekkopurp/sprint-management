@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { inputClass, secondaryButtonClass } from "@/components/ui/styles";
+import { boardFilterQuery } from "@/lib/board/assignee-filter";
 import type { BoardEpicFilter } from "@/lib/board/epic-filter";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import type { EpicOption } from "@/types/app";
@@ -10,6 +11,7 @@ export function BoardEpicFilterForm({
   epics,
   current,
   assigneeId = null,
+  group = null,
   compact = false,
 }: {
   basePath: string;
@@ -17,12 +19,12 @@ export function BoardEpicFilterForm({
   current: BoardEpicFilter;
   /** Keep an assignee filter in the URL when the epic filter changes. */
   assigneeId?: string | null;
+  /** Keep the sprint-group filter in the URL when the epic filter changes. */
+  group?: string | null;
   /** One short row for the board toolbar. */
   compact?: boolean;
 }) {
-  const clearHref = assigneeId
-    ? `${basePath}?assignee=${encodeURIComponent(assigneeId)}`
-    : basePath;
+  const clearHref = `${basePath}${boardFilterQuery({ epic: null, assignee: assigneeId, group })}`;
 
   return (
     <form
@@ -32,6 +34,7 @@ export function BoardEpicFilterForm({
       className={compact ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-end gap-2"}
     >
       {assigneeId ? <input type="hidden" name="assignee" value={assigneeId} /> : null}
+      {group && group !== "any" ? <input type="hidden" name="group" value={group} /> : null}
       <div className={compact ? "contents" : "flex flex-col gap-1"}>
         <label
           htmlFor="board-epic"

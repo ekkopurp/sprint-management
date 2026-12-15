@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { listSprintRecords } from "@/lib/board/data";
+import { loadSprintGroupIdsByTicket } from "@/lib/sprint-groups/data";
 import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
 import { loadTagIdsByTicket, toTagOption } from "@/lib/tickets/tags";
 import type { TicketFilters } from "@/lib/tickets/filters";
@@ -20,13 +21,14 @@ const TICKET_COLUMNS =
 
 const TICKET_COLUMNS_WITH_INTAKE = `${TICKET_COLUMNS}, source, reviewed_at, request_count, submitter_name, submitter_email`;
 
-type TicketQueryRow = Omit<BacklogTicket, "tag_ids" | "assignee_ids">;
+type TicketQueryRow = Omit<BacklogTicket, "tag_ids" | "assignee_ids" | "sprint_group_ids">;
 
 function toBacklogTicketBase(row: TicketQueryRow): BacklogTicket {
   return {
     ...row,
     tag_ids: [],
     assignee_ids: [],
+    sprint_group_ids: [],
   };
 }
 
@@ -37,24 +39,29 @@ export type TicketListResult = {
   assigneesUnavailable: boolean;
   /** True when tag chips could not be loaded (missing table / schema cache). */
   tagsUnavailable: boolean;
+  /** True when sprint groups could not be loaded (missing table / schema cache). */
+  groupsUnavailable: boolean;
 };
 
 async function withAssigneesAndTags(tickets: BacklogTicket[]): Promise<TicketListResult> {
   const supabase = await createClient();
   const ids = tickets.map((t) => t.id);
-  const [assignees, tags] = await Promise.all([
+  const [assignees, tags, groups] = await Promise.all([
     loadAssigneeIdsByTicket(supabase, ids),
     loadTagIdsByTicket(supabase, ids),
+    loadSprintGroupIdsByTicket(supabase, ids),
   ]);
   return {
     tickets: tickets.map((t) => ({
       ...t,
       assignee_ids: assignees.byTicketId.get(t.id) ?? [],
       tag_ids: tags.byTicketId.get(t.id) ?? [],
+      sprint_group_ids: groups.byTicketId.get(t.id) ?? [],
     })),
     truncated: false,
     assigneesUnavailable: assignees.unavailable,
     tagsUnavailable: tags.unavailable,
+    groupsUnavailable: groups.unavailable,
   };
 }
 
@@ -98,10 +105,8 @@ export async function listPlanningTickets(
   // crowd out the 300-row limit.
   if (filters.sprint === "any" || filters.sprint === "in_sprint") {
     const scoped: TicketFilters = { ...filters, archived: false, sprint: "any" };
-    const { tickets, truncated, assigneesUnavailable, tagsUnavailable } = await listTickets(
-      workspaceId,
-      scoped,
-    );
+    const { tickets, truncated, assigneesUnavailable, tagsUnavailable, groupsUnavailable } =
+      await listTickets(workspaceId, scoped);
     const planned = new Set(plannedSprintIds);
     const visible = tickets.filter(
       (t) =>
@@ -116,6 +121,7 @@ export async function listPlanningTickets(
       truncated,
       assigneesUnavailable,
       tagsUnavailable,
+      groupsUnavailable,
     };
   }
   return listTickets(workspaceId, { ...filters, archived: false });
@@ -191,6 +197,32 @@ export async function listTickets(
           truncated: false,
           assigneesUnavailable: false,
           tagsUnavailable: false,
+          groupsUnavailable: false,
+        };
+      }
+    }
+  }
+
+  let groupTicketIds: string[] | null = null;
+  let groupExcludedIds: string[] | null = null;
+  let groupFilterUnavailable = false;
+  if (filters.group !== "any") {
+    const groupQuery = supabase.from("ticket_sprint_groups").select("ticket_id");
+    const { data, error } =
+      filters.group === "none" ? await groupQuery : await groupQuery.eq("sprint_group_id", filters.group);
+    if (error) {
+      groupFilterUnavailable = true;
+    } else if (filters.group === "none") {
+      groupExcludedIds = [...new Set((data ?? []).map((row) => row.ticket_id as string))];
+    } else {
+      groupTicketIds = (data ?? []).map((row) => row.ticket_id as string);
+      if (groupTicketIds.length === 0) {
+        return {
+          tickets: [],
+          truncated: false,
+          assigneesUnavailable: false,
+          tagsUnavailable: tagFilterUnavailable,
+          groupsUnavailable: false,
         };
       }
     }
@@ -228,7 +260,8 @@ export async function listTickets(
           tickets: [],
           truncated: false,
           assigneesUnavailable: false,
-          tagsUnavailable: false,
+          tagsUnavailable: tagFilterUnavailable,
+          groupsUnavailable: groupFilterUnavailable,
         };
       }
     }
@@ -258,6 +291,10 @@ export async function listTickets(
   else if (filters.sprint !== "any") query = query.eq("sprint_id", filters.sprint);
 
   if (tagTicketIds) query = query.in("id", tagTicketIds);
+  if (groupTicketIds) query = query.in("id", groupTicketIds);
+  if (groupExcludedIds?.length) {
+    query = query.not("id", "in", `(${groupExcludedIds.join(",")})`);
+  }
 
   if (filters.q) {
     const asNumber = /^#?(\d{1,9})$/.exec(filters.q);
@@ -322,6 +359,10 @@ export async function listTickets(
     else if (filters.sprint === "in_sprint") fallback = fallback.not("sprint_id", "is", null);
     else if (filters.sprint !== "any") fallback = fallback.eq("sprint_id", filters.sprint);
     if (tagTicketIds) fallback = fallback.in("id", tagTicketIds);
+    if (groupTicketIds) fallback = fallback.in("id", groupTicketIds);
+    if (groupExcludedIds?.length) {
+      fallback = fallback.not("id", "in", `(${groupExcludedIds.join(",")})`);
+    }
     if (filters.q) {
       const asNumber = /^#?(\d{1,9})$/.exec(filters.q);
       const clauses = [`title.ilike.%${filters.q}%`, `description.ilike.%${filters.q}%`];
@@ -347,6 +388,7 @@ export async function listTickets(
     truncated,
     assigneesUnavailable: attached.assigneesUnavailable || assigneeFilterUnavailable,
     tagsUnavailable: attached.tagsUnavailable || tagFilterUnavailable,
+    groupsUnavailable: attached.groupsUnavailable || groupFilterUnavailable,
   };
 }
 

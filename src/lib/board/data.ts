@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { loadSprintGroupIdsByTicket } from "@/lib/sprint-groups/data";
 import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
 import type {
   BacklogCandidate,
@@ -73,18 +74,20 @@ export async function listBoardTickets(
           .limit(BOARD_TICKET_LIMIT + 1)
       ).data
     : primary.data;
-  const rows = ((data ?? []) as Omit<BoardTicket, "assignee_ids">[]).slice(
+  const rows = ((data ?? []) as Omit<BoardTicket, "assignee_ids" | "sprint_group_ids">[]).slice(
     0,
     BOARD_TICKET_LIMIT,
   );
-  const { byTicketId, unavailable } = await loadAssigneeIdsByTicket(
-    supabase,
-    rows.map((r) => r.id),
-  );
+  const ids = rows.map((r) => r.id);
+  const [{ byTicketId, unavailable }, groups] = await Promise.all([
+    loadAssigneeIdsByTicket(supabase, ids),
+    loadSprintGroupIdsByTicket(supabase, ids),
+  ]);
   return {
     tickets: rows.map((row) => ({
       ...row,
       assignee_ids: byTicketId.get(row.id) ?? [],
+      sprint_group_ids: groups.byTicketId.get(row.id) ?? [],
     })),
     truncated: (data ?? []).length > BOARD_TICKET_LIMIT,
     assigneesUnavailable: unavailable,
@@ -104,7 +107,15 @@ export async function listBacklogCandidates(
     .is("archived_at", null)
     .order("number", { ascending: false })
     .limit(BACKLOG_CANDIDATE_LIMIT);
-  return (data ?? []) as BacklogCandidate[];
+  const rows = (data ?? []) as Omit<BacklogCandidate, "sprint_group_ids">[];
+  const groups = await loadSprintGroupIdsByTicket(
+    supabase,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => ({
+    ...row,
+    sprint_group_ids: groups.byTicketId.get(row.id) ?? [],
+  }));
 }
 
 /** Ticket and point totals for every sprint, keyed by sprint id (one query). */

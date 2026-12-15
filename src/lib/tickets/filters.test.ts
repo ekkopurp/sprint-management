@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasActiveFilters, parseTicketFilters, sanitizeSearch } from "@/lib/tickets/filters";
+import { hasActiveFilters, parseTicketFilters, sanitizeSearch, ticketListQuery } from "@/lib/tickets/filters";
 
 const UUID = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -15,6 +15,7 @@ describe("parseTicketFilters", () => {
       tag: null,
       epic: "any",
       sprint: "any",
+      group: "any",
       archived: false,
       sort: "manual",
     });
@@ -64,6 +65,15 @@ describe("parseTicketFilters", () => {
     expect(filters.sprint).toBe("any");
     expect(filters.sort).toBe("manual");
     expect(filters.q).toBe("first");
+    expect(filters.group).toBe("any");
+  });
+
+  it("keeps a sprint group in the address and treats it as an active filter", () => {
+    const filters = parseTicketFilters({ group: UUID, q: "login" });
+    expect(filters.group).toBe(UUID);
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(ticketListQuery(filters, "none")).toBe(`?q=login&group=none`);
+    expect(ticketListQuery({ ...filters, group: "any" })).toBe("?q=login");
   });
 });
 

@@ -6,6 +6,7 @@ import {
   isTicketType,
   isUuid,
 } from "@/lib/tickets/options";
+import { parseSprintGroupIds } from "@/lib/sprint-groups/rules";
 import { descriptionTextLength } from "@/lib/tickets/description-images";
 import { parseTicketTags, type NewTagInput } from "@/lib/tickets/tags";
 
@@ -30,6 +31,11 @@ export type TicketInput = {
   tagIds: string[];
   /** Brand-new tags to create (name + palette color) and link. */
   newTags: NewTagInput[];
+  /**
+   * Selected sprint groups. Null means the picker was not on the form,
+   * so the ticket's current groups should be left as they are.
+   */
+  sprintGroupIds: string[] | null;
 };
 
 export type TicketInputResult =
@@ -120,6 +126,9 @@ export function parseTicketInput(
   const tags = parseTicketTags(get, getAll);
   if (!tags.ok) return tags;
 
+  const sprintGroups = parseSprintGroupIds(get, getAll);
+  if (!sprintGroups.ok) return sprintGroups;
+
   return {
     ok: true,
     value: {
@@ -133,6 +142,7 @@ export function parseTicketInput(
       assignee_ids,
       tagIds: tags.tagIds,
       newTags: tags.newTags,
+      sprintGroupIds: sprintGroups.ids,
     },
   };
 }

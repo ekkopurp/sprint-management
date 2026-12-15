@@ -16,6 +16,7 @@ export function SettingsNav({
     { href: base, label: "General" },
     { href: `${base}/members`, label: "Members" },
     { href: `${base}/stages`, label: "Board stages" },
+    { href: `${base}/sprint-groups`, label: "Sprint Groups" },
     ...(isAdmin ? [{ href: `${base}/danger`, label: "Archive" }] : []),
   ];
 

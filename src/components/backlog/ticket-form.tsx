@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { AssigneePicker } from "@/components/backlog/assignee-picker";
 import { TagPicker } from "@/components/backlog/tag-picker";
+import { SprintGroupPicker } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
 import { TicketImageRail, imageFileProblem } from "@/components/backlog/ticket-image-rail";
 import { RichTextEditor } from "@/components/intake/rich-text-editor";
@@ -25,6 +26,7 @@ import type {
   BacklogTicket,
   EpicOption,
   MemberRow,
+  SprintGroupOption,
   SprintOption,
   TagOption,
 } from "@/types/app";
@@ -37,6 +39,8 @@ type Props = {
   epics: EpicOption[];
   tags?: TagOption[];
   tagsUnavailable?: boolean;
+  sprintGroups?: SprintGroupOption[];
+  sprintGroupsUnavailable?: boolean;
   ticket?: BacklogTicket;
   /** Modal create flow: Save and Close / Save and Add Another. */
   variant?: "page" | "modal";
@@ -67,6 +71,8 @@ export function TicketForm({
   epics,
   tags = [],
   tagsUnavailable = false,
+  sprintGroups = [],
+  sprintGroupsUnavailable = false,
   ticket,
   variant = "page",
   onRequestClose,
@@ -337,6 +343,20 @@ export function TicketForm({
               </option>
             ))}
           </select>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className={labelClass} id={id("sprint-group-label")}>
+          Sprint Group
+        </span>
+        <div aria-labelledby={id("sprint-group-label")}>
+          <SprintGroupPicker
+            key={`${pickerKey}-groups`}
+            groups={sprintGroups}
+            selectedIds={ticket?.sprint_group_ids ?? []}
+            unavailable={sprintGroupsUnavailable}
+          />
         </div>
       </div>
 

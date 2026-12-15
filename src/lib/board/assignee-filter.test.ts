@@ -31,5 +31,8 @@ describe("board assignee filter", () => {
       `?epic=none&assignee=${user}`,
     );
     expect(boardFilterQuery({ epic: "any", assignee: null })).toBe("");
+    expect(boardFilterQuery({ epic: "none", assignee: null, group: "none" })).toBe(
+      "?epic=none&group=none",
+    );
   });
 });

@@ -17,6 +17,10 @@ import {
 } from "@/lib/tickets/tags";
 import { finalizeTicketMedia, prepareDescription, } from "@/lib/tickets/attachments";
 import { stripPendingImages } from "@/lib/tickets/description-images";
+import {
+  SPRINT_GROUPS_SAVE_WARNING,
+  isSprintGroupsUnavailableError,
+} from "@/lib/sprint-groups/rules";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
 import { flushTicketNotifications } from "@/lib/intake/notifications";
 import type { ActionState } from "@/types/app";
@@ -136,6 +140,72 @@ async function syncTicketTags(
   return null;
 }
 
+/** Makes the ticket's sprint groups exactly `groupIds` (empty = no group). */
+async function syncTicketSprintGroups(
+  guard: Editor,
+  ticketId: string,
+  groupIds: string[],
+): Promise<string | null> {
+  const { supabase, workspace } = guard;
+
+  if (groupIds.length) {
+    const { data: groups, error: groupsError } = await supabase
+      .from("sprint_groups")
+      .select("id")
+      .eq("workspace_id", workspace.id)
+      .in("id", groupIds);
+    if (groupsError) {
+      return isSprintGroupsUnavailableError(groupsError.message)
+        ? SPRINT_GROUPS_SAVE_WARNING
+        : friendlyError(groupsError.message);
+    }
+    const allowed = new Set((groups ?? []).map((group) => group.id as string));
+    if (groupIds.some((id) => !allowed.has(id))) {
+      return "Choose a sprint group from this workspace.";
+    }
+  }
+
+  const { data: current, error: currentError } = await supabase
+    .from("ticket_sprint_groups")
+    .select("sprint_group_id")
+    .eq("ticket_id", ticketId);
+  if (currentError) {
+    if (!groupIds.length && isSprintGroupsUnavailableError(currentError.message)) return null;
+    return isSprintGroupsUnavailableError(currentError.message)
+      ? SPRINT_GROUPS_SAVE_WARNING
+      : friendlyError(currentError.message);
+  }
+
+  const currentIds = new Set((current ?? []).map((row) => row.sprint_group_id as string));
+  const wanted = [...new Set(groupIds)];
+  const toAdd = wanted.filter((id) => !currentIds.has(id));
+  const toRemove = [...currentIds].filter((id) => !wanted.includes(id));
+
+  if (toAdd.length) {
+    const { error } = await supabase
+      .from("ticket_sprint_groups")
+      .insert(toAdd.map((sprint_group_id) => ({ ticket_id: ticketId, sprint_group_id })));
+    if (error) {
+      return isSprintGroupsUnavailableError(error.message)
+        ? SPRINT_GROUPS_SAVE_WARNING
+        : friendlyError(error.message);
+    }
+  }
+  if (toRemove.length) {
+    const { error } = await supabase
+      .from("ticket_sprint_groups")
+      .delete()
+      .eq("ticket_id", ticketId)
+      .in("sprint_group_id", toRemove);
+    if (error) {
+      return isSprintGroupsUnavailableError(error.message)
+        ? SPRINT_GROUPS_SAVE_WARNING
+        : friendlyError(error.message);
+    }
+  }
+  return null;
+}
+
 /** Makes the ticket's assignees exactly `userIds` (empty = unassigned). */
 async function syncTicketAssignees(
   guard: Editor,
@@ -225,7 +295,7 @@ export async function createTicketAction(
   const { get, getAll } = formGetters(formData);
   const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagIds, newTags, assignee_ids, ...fields } = parsed.value;
+  const { tagIds, newTags, assignee_ids, sprintGroupIds, ...fields } = parsed.value;
 
   // New tickets start in the first board stage (To Do by default).
   const { data: stage } = await guard.supabase
@@ -271,6 +341,10 @@ export async function createTicketAction(
     ticket.id as string,
     assignee_ids,
   );
+  const groupError =
+    sprintGroupIds === null
+      ? null
+      : await syncTicketSprintGroups(guard, ticket.id as string, sprintGroupIds);
   refresh(guard.workspace.slug);
   const success = `Created ticket #${ticket.number}: ${fields.title}`;
   const warning = joinWarnings(
@@ -280,6 +354,7 @@ export async function createTicketAction(
         : `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`
       : null,
     assigneeError,
+    groupError,
     media.warning,
   );
   return { success, warning, description: media.description };
@@ -298,7 +373,7 @@ export async function updateTicketAction(
   const { get, getAll } = formGetters(formData);
   const parsed = parseTicketInput(get, getAll);
   if (!parsed.ok) return { error: parsed.error };
-  const { tagIds, newTags, assignee_ids, ...fields } = parsed.value;
+  const { tagIds, newTags, assignee_ids, sprintGroupIds, ...fields } = parsed.value;
 
   const { data: owned } = await guard.supabase
     .from("tickets")
@@ -325,6 +400,10 @@ export async function updateTicketAction(
 
   const tagError = await syncTicketTags(guard, ticketId, tagIds, newTags);
   const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
+  const groupError =
+    sprintGroupIds === null
+      ? null
+      : await syncTicketSprintGroups(guard, ticketId, sprintGroupIds);
   await flushTicketNotifications();
   refresh(guard.workspace.slug);
   const warning = joinWarnings(
@@ -334,6 +413,7 @@ export async function updateTicketAction(
         : `Tags could not be updated: ${tagError}`
       : null,
     assigneeError,
+    groupError,
     media.warning,
   );
   return { success: "Ticket saved.", warning, description: media.description };

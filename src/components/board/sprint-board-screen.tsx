@@ -4,6 +4,7 @@ import { sprintBoardMainClass } from "@/components/board/board-frame";
 import { BoardEpicFilterForm } from "@/components/board/epic-filter";
 import { OtherSprintsDisclosure } from "@/components/board/other-sprints";
 import { SprintBoard, type SprintLane } from "@/components/board/sprint-board";
+import { SprintGroupFilterBar } from "@/components/sprint-groups/sprint-group-filter";
 import { NewSprintButton } from "@/components/board/sprint-header-actions";
 import { unfinishedTickets } from "@/lib/board/columns";
 import {
@@ -19,6 +20,8 @@ import {
   parseBoardAssigneeFilter,
 } from "@/lib/board/assignee-filter";
 import { filterByEpic, parseBoardEpicFilter } from "@/lib/board/epic-filter";
+import { listWorkspaceSprintGroups } from "@/lib/sprint-groups/data";
+import { filterBySprintGroup, parseSprintGroupFilter } from "@/lib/sprint-groups/rules";
 import { memberLabel } from "@/lib/format";
 import { canEditTickets } from "@/lib/rbac";
 import { listEpicOptions } from "@/lib/tickets/data";
@@ -35,31 +38,40 @@ export async function SprintBoardScreen({
   sprintId,
   epicRaw,
   assigneeRaw,
+  groupRaw,
 }: {
   workspaceSlug: string;
   /** Set on /board/[sprintId]. Active sprints join the combined board. */
   sprintId?: string;
   epicRaw: string | string[] | undefined;
   assigneeRaw?: string | string[] | undefined;
+  groupRaw?: string | string[] | undefined;
 }) {
   const epicFilter = parseBoardEpicFilter(epicRaw);
   const assigneeFilter = parseBoardAssigneeFilter(assigneeRaw);
+  const groupFilter = parseSprintGroupFilter(groupRaw);
   if (sprintId && !isUuid(sprintId)) notFound();
 
   const workspace = await getWorkspaceAccess(workspaceSlug);
   if (!workspace) notFound();
 
-  const [stages, sprints, members, epicOptions] = await Promise.all([
+  const [stages, sprints, members, epicOptions, groupResult] = await Promise.all([
     listWorkspaceStages(workspace.id),
     listSprintRecords(workspace.id),
     listWorkspaceMembers(workspace.id),
     listEpicOptions(workspace.id),
+    listWorkspaceSprintGroups(workspace.id),
   ]);
+  const sprintGroups = groupResult.groups;
 
   const focus = sprintId ? (sprints.find((sprint) => sprint.id === sprintId) ?? null) : null;
   if (sprintId && !focus) notFound();
   if (focus?.status === "active") {
-    const query = boardFilterQuery({ epic: epicFilter, assignee: assigneeFilter });
+    const query = boardFilterQuery({
+      epic: epicFilter,
+      assignee: assigneeFilter,
+      group: groupFilter,
+    });
     redirect(`/w/${workspace.slug}/board${query}#sprint-${focus.id}`);
   }
 
@@ -76,7 +88,10 @@ export async function SprintBoardScreen({
     const group = ticketGroups[index];
     return {
       sprint,
-      tickets: filterByAssignee(filterByEpic(group.tickets, epicFilter), assigneeFilter),
+      tickets: filterBySprintGroup(
+        filterByAssignee(filterByEpic(group.tickets, epicFilter), assigneeFilter),
+        groupFilter,
+      ),
       canChangeStage: canEdit && sprint.status === "active",
       canMoveSprint: canEdit && sprint.status !== "completed",
       unfinished: unfinishedTickets(stages, group.tickets).map((ticket) => ({
@@ -133,6 +148,11 @@ export async function SprintBoardScreen({
     truncated,
     epicFilter,
     assigneeFilter,
+    groupFilter,
+    groupLabel:
+      groupFilter === "none"
+        ? "no sprint group"
+        : (sprintGroups.find((group) => group.id === groupFilter)?.name ?? "that sprint group"),
     assigneeLabel,
     shownCount,
     totalCount: allTickets.length,
@@ -146,7 +166,7 @@ export async function SprintBoardScreen({
           <h1 className="text-lg font-semibold tracking-tight text-[var(--ink)]">Sprint board</h1>
           {focus ? (
             <Link
-              href={`/w/${workspace.slug}/board${boardFilterQuery({ epic: epicFilter, assignee: assigneeFilter })}`}
+              href={`/w/${workspace.slug}/board${boardFilterQuery({ epic: epicFilter, assignee: assigneeFilter, group: groupFilter })}`}
               className="text-sm text-[var(--muted)] underline hover:text-[var(--ink)]"
             >
               All active sprints
@@ -164,10 +184,11 @@ export async function SprintBoardScreen({
             epics={filterEpics}
             current={epicFilter}
             assigneeId={assigneeFilter}
+            group={groupFilter}
           />
           {assigneeFilter ? (
             <Link
-              href={`${basePath}${boardFilterQuery({ epic: epicFilter, assignee: null })}`}
+              href={`${basePath}${boardFilterQuery({ epic: epicFilter, assignee: null, group: groupFilter })}`}
               className="text-sm underline"
             >
               Clear assignee
@@ -176,6 +197,14 @@ export async function SprintBoardScreen({
           {canEdit ? <NewSprintButton workspaceSlug={workspace.slug} /> : null}
         </div>
       </div>
+
+      <SprintGroupFilterBar
+        groups={sprintGroups}
+        current={groupFilter}
+        hrefFor={(group) =>
+          `${basePath}${boardFilterQuery({ epic: epicFilter, assignee: assigneeFilter, group })}`
+        }
+      />
 
       {note ? <p className="shrink-0 text-sm text-[var(--muted)]">{note}</p> : null}
 
@@ -186,7 +215,8 @@ export async function SprintBoardScreen({
         sprints={sprints}
         assigneesById={assigneesById}
         epics={epicsById}
-        candidates={candidates}
+        groups={sprintGroups}
+        candidates={filterBySprintGroup(candidates, groupFilter)}
         candidatesCapped={candidates.length === BACKLOG_CANDIDATE_LIMIT}
         canEdit={canEdit}
       />
@@ -208,6 +238,8 @@ function boardNote({
   truncated,
   epicFilter,
   assigneeFilter,
+  groupFilter,
+  groupLabel,
   assigneeLabel,
   shownCount,
   totalCount,
@@ -219,6 +251,8 @@ function boardNote({
   truncated: boolean;
   epicFilter: string;
   assigneeFilter: string | null;
+  groupFilter: string;
+  groupLabel: string;
   assigneeLabel: string;
   shownCount: number;
   totalCount: number;
@@ -236,16 +270,14 @@ function boardNote({
     return "This sprint has not started. Add tickets, then press Start to move them across the board.";
   }
   if (truncated) return `Showing the first ${BOARD_TICKET_LIMIT} tickets in a sprint.`;
-  const epicLabel =
-    epicFilter === "none" ? "no epic" : `“${epicsById[epicFilter]?.title ?? "that epic"}”`;
-  if (epicFilter !== "any" && assigneeFilter) {
-    return `Showing ${shownCount} of ${totalCount} tickets in ${epicLabel} assigned to ${assigneeLabel}.`;
-  }
-  if (assigneeFilter) {
-    return `Showing ${shownCount} of ${totalCount} tickets assigned to ${assigneeLabel}.`;
-  }
+  const parts: string[] = [];
+  if (groupFilter !== "any") parts.push(groupLabel);
   if (epicFilter !== "any") {
-    return `Showing ${shownCount} of ${totalCount} tickets in ${epicLabel}.`;
+    parts.push(epicFilter === "none" ? "no epic" : `“${epicsById[epicFilter]?.title ?? "that epic"}”`);
+  }
+  if (assigneeFilter) parts.push(`assigned to ${assigneeLabel}`);
+  if (parts.length) {
+    return `Showing ${shownCount} of ${totalCount} tickets: ${parts.join(" · ")}.`;
   }
   return null;
 }

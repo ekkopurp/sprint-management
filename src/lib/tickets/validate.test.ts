@@ -42,6 +42,7 @@ describe("parseTicketInput", () => {
         assignee_ids: [],
         tagIds: [],
         newTags: [],
+        sprintGroupIds: null,
       },
     });
   });

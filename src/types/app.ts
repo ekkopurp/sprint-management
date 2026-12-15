@@ -200,6 +200,9 @@ export type EpicTicket = {
 
 export type TagOption = { id: string; name: string; color: string };
 
+/** A workspace sprint group. Archived groups stay on tickets but leave the filter bar. */
+export type SprintGroupOption = { id: string; name: string; archived: boolean };
+
 export type BacklogTicket = {
   id: string;
   number: number;
@@ -221,6 +224,7 @@ export type BacklogTicket = {
   created_at: string;
   updated_at: string;
   tag_ids: string[];
+  sprint_group_ids: string[];
   source?: string | null;
   reviewed_at?: string | null;
   request_count?: number | null;
@@ -273,6 +277,7 @@ export type BoardTicket = {
   sprint_id: string | null;
   assignee_ids: string[];
   epic_id: string | null;
+  sprint_group_ids: string[];
   source?: string | null;
   reviewed_at?: string | null;
 };
@@ -284,4 +289,5 @@ export type BacklogCandidate = {
   ticket_type: TicketType;
   priority: TicketPriority;
   size: TicketSize | null;
+  sprint_group_ids: string[];
 };

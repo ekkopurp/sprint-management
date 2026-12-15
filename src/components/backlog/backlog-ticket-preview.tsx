@@ -4,11 +4,12 @@ import { useRef } from "react";
 import Link from "next/link";
 import { useTicketModal } from "@/components/backlog/ticket-modal";
 import { SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
 import { needsIntakeReview } from "@/lib/intake/review";
 import { AvatarChipList } from "@/components/ui/avatar-chip";
 import { TICKET_PRIORITY_LABELS } from "@/lib/tickets/options";
-import type { BacklogTicket, MemberRow, TagOption } from "@/types/app";
+import type { BacklogTicket, MemberRow, SprintGroupOption, TagOption } from "@/types/app";
 import type { TicketPriority } from "@/types/database";
 
 const PRIORITY_BAR: Record<TicketPriority, string> = {
@@ -50,6 +51,7 @@ export function BacklogTicketPreview({
   ticket,
   assignees,
   tags,
+  sprintGroups = [],
   dragging,
   draggable,
   onDragStart,
@@ -60,6 +62,7 @@ export function BacklogTicketPreview({
   /** Every assignee to show (pass all; do not truncate). */
   assignees: MemberRow[];
   tags: TagOption[];
+  sprintGroups?: SprintGroupOption[];
   dragging: boolean;
   draggable: boolean;
   onDragStart: (ticketId: string, event: React.DragEvent<HTMLElement>) => void;
@@ -132,6 +135,7 @@ export function BacklogTicketPreview({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <SprintGroupChips groups={sprintGroups} ids={ticket.sprint_group_ids ?? []} />
         {ticketTags.map((tag) => (
           <TagChip key={tag.id} name={tag.name} color={tag.color} />
         ))}
