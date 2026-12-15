@@ -272,6 +272,30 @@ export interface Database {
         Insert: { ticket_id: string; user_id: string; created_at?: string };
         Update: Partial<Database["public"]["Tables"]["ticket_assignees"]["Insert"]>;
       };
+      sprint_groups: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          name: string;
+          archived_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          name: string;
+          archived_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["sprint_groups"]["Insert"]>;
+      };
+      ticket_sprint_groups: {
+        Row: { ticket_id: string; sprint_group_id: string };
+        Insert: { ticket_id: string; sprint_group_id: string };
+        Update: Partial<Database["public"]["Tables"]["ticket_sprint_groups"]["Insert"]>;
+      };
       comments: {
         Row: {
           id: string;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { MarkReviewedButton } from "@/components/backlog/mark-reviewed-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
 import { TicketForm } from "@/components/backlog/ticket-form";
 import { TicketImageRail } from "@/components/backlog/ticket-image-rail";
@@ -25,6 +26,7 @@ import type {
   BacklogTicket,
   EpicOption,
   MemberRow,
+  SprintGroupOption,
   SprintOption,
   TagOption,
 } from "@/types/app";
@@ -43,6 +45,8 @@ export function TicketModalProvider({
   epics,
   tags,
   tagsUnavailable = false,
+  sprintGroups = [],
+  sprintGroupsUnavailable = false,
   canEdit,
 }: {
   children: React.ReactNode;
@@ -52,6 +56,8 @@ export function TicketModalProvider({
   epics: EpicOption[];
   tags: TagOption[];
   tagsUnavailable?: boolean;
+  sprintGroups?: SprintGroupOption[];
+  sprintGroupsUnavailable?: boolean;
   canEdit: boolean;
 }) {
   const [ticket, setTicket] = useState<BacklogTicket | null>(null);
@@ -67,6 +73,8 @@ export function TicketModalProvider({
         epics={epics}
         tags={tags}
         tagsUnavailable={tagsUnavailable}
+        sprintGroups={sprintGroups}
+        sprintGroupsUnavailable={sprintGroupsUnavailable}
         canEdit={canEdit}
       />
     </TicketModalContext.Provider>
@@ -82,6 +90,8 @@ function TicketViewModal({
   epics,
   tags,
   tagsUnavailable,
+  sprintGroups,
+  sprintGroupsUnavailable,
   canEdit,
 }: {
   ticket: BacklogTicket | null;
@@ -92,6 +102,8 @@ function TicketViewModal({
   epics: EpicOption[];
   tags: TagOption[];
   tagsUnavailable: boolean;
+  sprintGroups: SprintGroupOption[];
+  sprintGroupsUnavailable: boolean;
   canEdit: boolean;
 }) {
   const [panel, setPanel] = useState<TicketPanelData | null>(null);
@@ -197,6 +209,7 @@ function TicketViewModal({
               sprints={sprints}
               epics={epics}
               tags={tags}
+              sprintGroups={sprintGroups}
               attachments={attachments}
               belowFields={comments}
             />
@@ -214,6 +227,8 @@ function TicketViewModal({
               epics={epics}
               tags={tags}
               tagsUnavailable={tagsUnavailable}
+              sprintGroups={sprintGroups}
+              sprintGroupsUnavailable={sprintGroupsUnavailable}
               ticket={ticket}
               attachments={attachments}
               belowFields={comments}
@@ -239,6 +254,7 @@ export function ReadOnlyTicket({
   sprints,
   epics,
   tags,
+  sprintGroups = [],
   attachments,
   belowFields,
   fillHeight = true,
@@ -249,6 +265,7 @@ export function ReadOnlyTicket({
   sprints: SprintOption[];
   epics: EpicOption[];
   tags: TagOption[];
+  sprintGroups?: SprintGroupOption[];
   attachments: TicketAttachmentView[];
   belowFields?: React.ReactNode;
   fillHeight?: boolean;
@@ -304,6 +321,16 @@ export function ReadOnlyTicket({
                 </Link>
               ) : (
                 "No epic"
+              )}
+            </dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-[var(--muted)]">Sprint Group</dt>
+            <dd className="mt-1 flex flex-wrap gap-1">
+              {(ticket.sprint_group_ids?.length ?? 0) > 0 ? (
+                <SprintGroupChips groups={sprintGroups} ids={ticket.sprint_group_ids} />
+              ) : (
+                <span className="text-[var(--muted)]">No sprint group</span>
               )}
             </dd>
           </div>

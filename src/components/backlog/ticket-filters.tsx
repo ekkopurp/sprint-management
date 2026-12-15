@@ -159,6 +159,10 @@ export function TicketFiltersForm({
         </Field>
       </div>
 
+      {filters.group !== "any" ? (
+        <input type="hidden" name="group" value={filters.group} />
+      ) : null}
+
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Sort by" htmlFor="f-sort">
           <select id="f-sort" name="sort" defaultValue={filters.sort} className={inputClass}>

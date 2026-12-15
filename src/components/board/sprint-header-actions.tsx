@@ -7,8 +7,9 @@ import { CompleteSprintPanel } from "@/components/board/complete-sprint-panel";
 import { SprintForm } from "@/components/board/sprint-form";
 import { StartSprintButton } from "@/components/board/start-sprint-button";
 import { PriorityBadge, SizeBadge, TypeBadge } from "@/components/backlog/badges";
+import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { ModalShell } from "@/components/ui/modal-shell";
-import type { BacklogCandidate, SprintRecord } from "@/types/app";
+import type { BacklogCandidate, SprintGroupOption, SprintRecord } from "@/types/app";
 import type { SprintStatus } from "@/types/database";
 
 const ctaClass =
@@ -30,6 +31,7 @@ export function SprintHeaderActions({
   canMoveSprint,
   unfinished,
   otherSprints,
+  groups = [],
   candidates,
   candidatesCapped,
 }: {
@@ -37,6 +39,7 @@ export function SprintHeaderActions({
   sprint: SprintRecord;
   canEdit: boolean;
   canMoveSprint: boolean;
+  groups?: SprintGroupOption[];
   unfinished: { id: string; number: number; title: string }[];
   otherSprints: { id: string; name: string; status: SprintStatus }[];
   candidates: BacklogCandidate[];
@@ -125,6 +128,7 @@ export function SprintHeaderActions({
           <AddTicketsList
             workspaceSlug={workspaceSlug}
             sprintId={sprint.id}
+            groups={groups}
             candidates={candidates}
             candidatesCapped={candidatesCapped}
           />
@@ -160,11 +164,13 @@ export function NewSprintButton({ workspaceSlug }: { workspaceSlug: string }) {
 function AddTicketsList({
   workspaceSlug,
   sprintId,
+  groups,
   candidates,
   candidatesCapped,
 }: {
   workspaceSlug: string;
   sprintId: string;
+  groups: SprintGroupOption[];
   candidates: BacklogCandidate[];
   candidatesCapped: boolean;
 }) {
@@ -198,6 +204,7 @@ function AddTicketsList({
                 <TypeBadge type={ticket.ticket_type} />
                 <PriorityBadge priority={ticket.priority} />
                 <SizeBadge size={ticket.size} />
+                <SprintGroupChips groups={groups} ids={ticket.sprint_group_ids} />
               </div>
             </div>
             <AddToSprintButton

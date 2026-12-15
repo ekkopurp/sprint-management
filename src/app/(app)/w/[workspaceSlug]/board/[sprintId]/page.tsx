@@ -25,13 +25,14 @@ async function SprintBoardView({
   searchParams: Promise<RawSearchParams>;
 }) {
   const { workspaceSlug, sprintId } = await params;
-  const { epic, assignee } = await searchParams;
+  const { epic, assignee, group } = await searchParams;
   return (
     <SprintBoardScreen
       workspaceSlug={workspaceSlug}
       sprintId={sprintId}
       epicRaw={epic}
       assigneeRaw={assignee}
+      groupRaw={group}
     />
   );
 }

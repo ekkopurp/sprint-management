@@ -6,7 +6,7 @@ import { TicketForm } from "@/components/backlog/ticket-form";
 import { EpicForm } from "@/components/epics/epic-form";
 import { ModalShell } from "@/components/ui/modal-shell";
 import { InviteForm } from "@/components/workspace/invite-form";
-import type { EpicOption, MemberRow, SprintOption, TagOption } from "@/types/app";
+import type { EpicOption, MemberRow, SprintGroupOption, SprintOption, TagOption } from "@/types/app";
 
 export type WorkspaceCreateProps = {
   members: MemberRow[];
@@ -14,6 +14,8 @@ export type WorkspaceCreateProps = {
   epics: EpicOption[];
   tags: TagOption[];
   tagsUnavailable?: boolean;
+  sprintGroups: SprintGroupOption[];
+  sprintGroupsUnavailable?: boolean;
 };
 
 /**
@@ -148,6 +150,8 @@ export function WorkspaceCreateMenu({
           epics={createProps.epics}
           tags={createProps.tags}
           tagsUnavailable={createProps.tagsUnavailable}
+          sprintGroups={createProps.sprintGroups}
+          sprintGroupsUnavailable={createProps.sprintGroupsUnavailable}
           onRequestClose={() => setModal(null)}
         />
       </ModalShell>

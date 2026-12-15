@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTicketModal } from "@/components/backlog/ticket-modal";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
+import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
 import { needsIntakeReview } from "@/lib/intake/review";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
@@ -13,6 +14,7 @@ import type {
   BacklogTicket,
   EpicOption,
   MemberRow,
+  SprintGroupOption,
   SprintOption,
   TagOption,
 } from "@/types/app";
@@ -24,6 +26,7 @@ export function TicketTable({
   sprints,
   epics,
   tags,
+  sprintGroups = [],
   canEdit,
 }: {
   workspaceSlug: string;
@@ -32,6 +35,7 @@ export function TicketTable({
   sprints: SprintOption[];
   epics: EpicOption[];
   tags: TagOption[];
+  sprintGroups?: SprintGroupOption[];
   canEdit: boolean;
 }) {
   const openTicket = useTicketModal();
@@ -96,7 +100,7 @@ export function TicketTable({
                       <NeedsReviewBadge />
                     </span>
                   ) : null}
-                  {epic || ticketTags.length ? (
+                  {epic || ticketTags.length || (ticket.sprint_group_ids?.length ?? 0) > 0 ? (
                     <div className="mt-1 flex flex-wrap items-center gap-1">
                       {epic ? (
                         <Link
@@ -106,6 +110,7 @@ export function TicketTable({
                           Epic: {epicOptionLabel(epic)}
                         </Link>
                       ) : null}
+                      <SprintGroupChips groups={sprintGroups} ids={ticket.sprint_group_ids ?? []} />
                       {ticketTags.map((tag) => (
                         <TagChip key={tag.id} name={tag.name} color={tag.color} />
                       ))}

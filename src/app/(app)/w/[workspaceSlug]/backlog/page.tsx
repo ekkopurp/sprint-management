@@ -4,11 +4,14 @@ import { notFound } from "next/navigation";
 import { BacklogSplitBoard } from "@/components/backlog/backlog-split-board";
 import { TicketModalProvider } from "@/components/backlog/ticket-modal";
 import { CompactFilters } from "@/components/backlog/compact-filters";
+import { SprintGroupFilterBar } from "@/components/sprint-groups/sprint-group-filter";
 import { TicketTable } from "@/components/backlog/ticket-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
 import { canEditTickets } from "@/lib/rbac";
 import { ASSIGNEES_UNAVAILABLE_NOTICE } from "@/lib/tickets/assignees";
+import { listWorkspaceSprintGroups } from "@/lib/sprint-groups/data";
+import { SPRINT_GROUPS_UNAVAILABLE_NOTICE } from "@/lib/sprint-groups/rules";
 import { TAGS_UNAVAILABLE_NOTICE } from "@/lib/tickets/tags";
 import {
   TICKET_LIST_LIMIT,
@@ -22,6 +25,7 @@ import {
 import {
   hasActiveFilters,
   parseTicketFilters,
+  ticketListQuery,
   type RawSearchParams,
 } from "@/lib/tickets/filters";
 import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
@@ -64,14 +68,16 @@ async function Backlog({
   const workspace = await getWorkspaceAccess(workspaceSlug);
   if (!workspace) notFound();
 
-  const [members, sprints, plannedSprints, epics, tagResult] = await Promise.all([
+  const [members, sprints, plannedSprints, epics, tagResult, groupResult] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
     listPlannedSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
+    listWorkspaceSprintGroups(workspace.id),
   ]);
   const tags = tagResult.tags;
+  const sprintGroups = groupResult.groups;
 
   const canEdit = canEditTickets(workspace.role) && !workspace.archived_at;
   const basePath = `/w/${workspace.slug}/backlog`;
@@ -79,7 +85,8 @@ async function Backlog({
 
   // Archived tickets keep the classic table; the split view is for open planning.
   if (filters.archived) {
-    const { tickets, truncated, assigneesUnavailable, tagsUnavailable } = await listTickets(
+    const { tickets, truncated, assigneesUnavailable, tagsUnavailable, groupsUnavailable } =
+      await listTickets(
       workspace.id,
       filters,
     );
@@ -92,12 +99,20 @@ async function Backlog({
         epics={epics}
         tags={tags}
         tagsUnavailable={tagResult.unavailable}
+        sprintGroups={sprintGroups}
+        sprintGroupsUnavailable={groupResult.unavailable}
         canEdit={canEdit}
       >
       <main className="flex flex-col gap-3">
         <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} archived />
         {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
         {tagsUnavailable || tagResult.unavailable ? <TagsUnavailableNotice /> : null}
+        {groupsUnavailable || groupResult.unavailable ? <GroupsUnavailableNotice /> : null}
+        <SprintGroupFilterBar
+          groups={sprintGroups}
+          current={filters.group}
+          hrefFor={(group) => `${basePath}${ticketListQuery(filters, group)}`}
+        />
         <CompactFilters
           basePath={basePath}
           filters={filters}
@@ -126,6 +141,7 @@ async function Backlog({
               sprints={sprints}
               epics={epics}
               tags={tags}
+              sprintGroups={sprintGroups}
               canEdit={canEdit}
             />
           ) : (
@@ -137,7 +153,8 @@ async function Backlog({
     );
   }
 
-  const { tickets, truncated, assigneesUnavailable, tagsUnavailable } = await listPlanningTickets(
+  const { tickets, truncated, assigneesUnavailable, tagsUnavailable, groupsUnavailable } =
+    await listPlanningTickets(
     workspace.id,
     filters,
     plannedSprints.map((s) => s.id),
@@ -151,12 +168,15 @@ async function Backlog({
       epics={epics}
       tags={tags}
       tagsUnavailable={tagResult.unavailable}
+      sprintGroups={sprintGroups}
+      sprintGroupsUnavailable={groupResult.unavailable}
       canEdit={canEdit}
     >
     <main className="flex flex-col gap-3">
       <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} />
       {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
       {tagsUnavailable || tagResult.unavailable ? <TagsUnavailableNotice /> : null}
+      {groupsUnavailable || groupResult.unavailable ? <GroupsUnavailableNotice /> : null}
 
       {!canEdit ? (
         <p className="rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--muted)]">
@@ -166,6 +186,11 @@ async function Backlog({
         </p>
       ) : null}
 
+      <SprintGroupFilterBar
+        groups={sprintGroups}
+        current={filters.group}
+        hrefFor={(group) => `${basePath}${ticketListQuery(filters, group)}`}
+      />
       <CompactFilters
         basePath={basePath}
         filters={filters}
@@ -192,6 +217,7 @@ async function Backlog({
           plannedSprints={plannedSprints}
           members={members}
           tags={tags}
+          sprintGroups={sprintGroups}
           canEdit={canEdit}
         />
       )}
@@ -232,6 +258,17 @@ function AssigneesUnavailableNotice() {
       className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
     >
       {ASSIGNEES_UNAVAILABLE_NOTICE}
+    </p>
+  );
+}
+
+function GroupsUnavailableNotice() {
+  return (
+    <p
+      role="status"
+      className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+    >
+      {SPRINT_GROUPS_UNAVAILABLE_NOTICE}
     </p>
   );
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { WorkspaceNav } from "@/components/layout/workspace-nav";
 import { PageLoading } from "@/components/ui/page-loading";
 import { canEditTickets, canManageMembers } from "@/lib/rbac";
+import { listWorkspaceSprintGroups } from "@/lib/sprint-groups/data";
 import { listEpicOptions, listSprints, listWorkspaceTags } from "@/lib/tickets/data";
 import { getWorkspaceAccess, listWorkspaceMembers } from "@/lib/workspaces/data";
 
@@ -63,11 +64,12 @@ async function WorkspaceGate({
 }
 
 async function loadCreateProps(workspaceId: string) {
-  const [members, sprints, epics, tagResult] = await Promise.all([
+  const [members, sprints, epics, tagResult, groupResult] = await Promise.all([
     listWorkspaceMembers(workspaceId),
     listSprints(workspaceId),
     listEpicOptions(workspaceId),
     listWorkspaceTags(workspaceId),
+    listWorkspaceSprintGroups(workspaceId),
   ]);
   return {
     members,
@@ -75,5 +77,7 @@ async function loadCreateProps(workspaceId: string) {
     epics,
     tags: tagResult.tags,
     tagsUnavailable: tagResult.unavailable,
+    sprintGroups: groupResult.groups,
+    sprintGroupsUnavailable: groupResult.unavailable,
   };
 }

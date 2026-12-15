@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { EpicChip } from "@/components/epics/epic-chip";
+import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { PriorityBar } from "@/components/backlog/backlog-ticket-preview";
 import { SizeBadge, TypeBadge } from "@/components/backlog/badges";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
@@ -9,7 +10,7 @@ import { needsIntakeReview } from "@/lib/intake/review";
 import { SprintMoveForm } from "@/components/backlog/sprint-move-form";
 import { AvatarChipList, type AvatarPerson } from "@/components/ui/avatar-chip";
 import { inputClass } from "@/components/ui/styles";
-import type { BoardEpic, BoardTicket, SprintOption, StageRow } from "@/types/app";
+import type { BoardEpic, BoardTicket, SprintGroupOption, SprintOption, StageRow } from "@/types/app";
 
 export function TicketCard({
   workspaceSlug,
@@ -18,6 +19,7 @@ export function TicketCard({
   sprints,
   assignees,
   epic,
+  groups = [],
   dragging,
   draggable,
   canChangeStage,
@@ -32,6 +34,7 @@ export function TicketCard({
   sprints: SprintOption[];
   assignees: AvatarPerson[];
   epic: BoardEpic | null;
+  groups?: SprintGroupOption[];
   dragging: boolean;
   draggable: boolean;
   canChangeStage: boolean;
@@ -70,6 +73,7 @@ export function TicketCard({
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <TypeBadge type={ticket.ticket_type} />
         <SizeBadge size={ticket.size} />
+        <SprintGroupChips groups={groups} ids={ticket.sprint_group_ids} />
         {needsIntakeReview(ticket) ? <NeedsReviewBadge /> : null}
       </div>
       {epic ? (

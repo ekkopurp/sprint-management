@@ -1,5 +1,6 @@
 import type { TicketSize } from "@/lib/points";
 import type { TicketPriority, TicketType } from "@/types/database";
+import { parseSprintGroupFilter, type SprintGroupFilter } from "@/lib/sprint-groups/rules";
 import {
   isTicketPriority,
   isTicketSize,
@@ -34,6 +35,8 @@ export type TicketFilters = {
   tag: string | null;
   epic: EpicFilter;
   sprint: SprintFilter;
+  /** Sprint group pill: every ticket, one group, or tickets with no group. */
+  group: SprintGroupFilter;
   archived: boolean;
   sort: TicketSort;
 };
@@ -82,6 +85,7 @@ export function parseTicketFilters(params: RawSearchParams): TicketFilters {
         : isUuid(sprint)
           ? sprint
           : "any",
+    group: parseSprintGroupFilter(params.group),
     archived: first(params.archived) === "1",
     sort: SORT_OPTIONS.some((o) => o.value === sort) ? (sort as TicketSort) : "manual",
   };
@@ -97,6 +101,28 @@ export function hasActiveFilters(filters: TicketFilters): boolean {
       filters.tag ||
       filters.epic !== "any" ||
       filters.sprint !== "any" ||
+      filters.group !== "any" ||
       filters.archived,
   );
+}
+
+/** Query string for the backlog, with the sprint-group pill overriding `filters.group`. */
+export function ticketListQuery(
+  filters: TicketFilters,
+  group: SprintGroupFilter = filters.group,
+): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.type) params.set("type", filters.type);
+  if (filters.priority) params.set("priority", filters.priority);
+  if (filters.size) params.set("size", filters.size);
+  if (filters.assignee !== "any") params.set("assignee", filters.assignee);
+  if (filters.tag) params.set("tag", filters.tag);
+  if (filters.epic !== "any") params.set("epic", filters.epic);
+  if (filters.sprint !== "any") params.set("sprint", filters.sprint);
+  if (filters.sort !== "manual") params.set("sort", filters.sort);
+  if (filters.archived) params.set("archived", "1");
+  if (group !== "any") params.set("group", group);
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }

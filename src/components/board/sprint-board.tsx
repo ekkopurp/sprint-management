@@ -19,6 +19,7 @@ import type {
   BacklogCandidate,
   BoardEpic,
   BoardTicket,
+  SprintGroupOption,
   SprintRecord,
   StageRow,
 } from "@/types/app";
@@ -61,6 +62,7 @@ export function SprintBoard({
   sprints,
   assigneesById,
   epics,
+  groups = [],
   candidates,
   candidatesCapped,
   canEdit,
@@ -72,6 +74,7 @@ export function SprintBoard({
   sprints: SprintRecord[];
   assigneesById: Record<string, AvatarPerson>;
   epics: Record<string, BoardEpic>;
+  groups?: SprintGroupOption[];
   candidates: BacklogCandidate[];
   candidatesCapped: boolean;
   /** Editor in a live workspace: sprint actions are available. Completed sprints still hide them. */
@@ -310,6 +313,7 @@ export function SprintBoard({
                       canMoveSprint={lane.canMoveSprint}
                       unfinished={lane.unfinished}
                       otherSprints={otherOpenSprints(sprints, lane.sprint.id)}
+                      groups={groups}
                       candidates={candidates}
                       candidatesCapped={candidatesCapped}
                     />
@@ -345,6 +349,7 @@ export function SprintBoard({
                                   .map((id) => assigneesById[id])
                                   .filter((person): person is AvatarPerson => Boolean(person))}
                                 epic={ticket.epic_id ? (epics[ticket.epic_id] ?? null) : null}
+                                groups={groups}
                                 dragging={draggingId === ticket.id}
                                 draggable={lane.canChangeStage}
                                 canChangeStage={lane.canChangeStage}

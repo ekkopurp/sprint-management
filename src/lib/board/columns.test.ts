@@ -28,6 +28,7 @@ function ticket(id: string, stage_id: string, points: number | null = null): Boa
     sprint_id: "sp1",
     assignee_ids: [],
     epic_id: null,
+    sprint_group_ids: [],
   };
 }
 

@@ -30,6 +30,7 @@ function ticket(
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
     tag_ids: [],
+    sprint_group_ids: [],
     position: number * 1024,
   };
 }
