@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { AvatarChip } from "@/components/ui/avatar-chip";
 import { FormMessage } from "@/components/ui/form-message";
 import { dangerButtonClass, primaryButtonClass } from "@/components/ui/styles";
@@ -8,6 +8,7 @@ import {
   removeProfilePhotoAction,
   uploadProfilePhotoAction,
 } from "@/lib/actions/profile-actions";
+import { profilePhotoError } from "@/lib/profile/photo";
 import type { ActionState } from "@/types/app";
 
 export function ProfilePhotoForm({
@@ -30,10 +31,25 @@ export function ProfilePhotoForm({
     null as ActionState,
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  const versionRef = useRef<HTMLInputElement>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
 
   useEffect(() => {
     if (uploadState?.success && fileRef.current) fileRef.current.value = "";
   }, [uploadState?.success]);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    if (versionRef.current) versionRef.current.value = String(Date.now());
+    const selected = fileRef.current?.files?.[0];
+    if (!selected) return;
+    const problem = profilePhotoError(selected);
+    if (!problem) {
+      setClientError(null);
+      return;
+    }
+    event.preventDefault();
+    setClientError(problem);
+  }
 
   const person = {
     user_id: userId,
@@ -58,7 +74,8 @@ export function ProfilePhotoForm({
         </div>
       </div>
 
-      <form action={uploadAction} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <form action={uploadAction} onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <input ref={versionRef} type="hidden" name="version" defaultValue="1" />
         <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-[var(--ink)]">
           <span className="text-xs text-[var(--muted)]">Photo (JPEG, PNG, WebP, or GIF · max 2 MB)</span>
           <input
@@ -74,7 +91,7 @@ export function ProfilePhotoForm({
           {uploadPending ? "Uploading…" : avatarUrl ? "Change photo" : "Upload photo"}
         </button>
       </form>
-      <FormMessage state={uploadState} />
+      <FormMessage state={clientError ? { error: clientError } : uploadState} />
 
       {avatarUrl ? (
         <form action={removeAction}>
