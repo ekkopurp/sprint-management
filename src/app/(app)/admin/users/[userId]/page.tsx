@@ -49,7 +49,7 @@ async function UserDetail({
     <div className="flex flex-col gap-6">
       <div>
         <Link href="/admin/users" className="text-sm text-[var(--accent)] hover:underline">
-          Back to users
+          Back to Manage Users
         </Link>
         <h2 className="mt-2 text-lg font-semibold text-[var(--ink)]">
           {user.display_name || user.email}

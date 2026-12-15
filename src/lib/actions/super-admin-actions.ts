@@ -156,6 +156,97 @@ export async function updateUserWorkspaceRoleAction(
   return { success: "Role updated." };
 }
 
+/**
+ * Removes one account from every workspace and cancels pending invites for
+ * that email. The sign-in stays, and Super Admin access is left unchanged.
+ */
+export async function removeAllWorkspaceAccessAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const guard = await requireSuperAdmin();
+  if ("error" in guard) return { error: guard.error };
+
+  const userId = str(formData, "user_id");
+  if (!isUuid(userId)) return { error: "That user was not found." };
+
+  const { data: profile } = await guard.supabase
+    .from("profiles")
+    .select("id, email")
+    .eq("id", userId)
+    .maybeSingle();
+  if (!profile) return { error: "That user was not found." };
+
+  const { data: removed, error } = await guard.supabase
+    .from("workspace_members")
+    .delete()
+    .eq("user_id", userId)
+    .select("id");
+  if (error) return { error: error.message };
+
+  const email = normalizeEmail(String(profile.email ?? ""));
+  let invitesCancelled = 0;
+  if (isValidEmail(email)) {
+    const { data: invites, error: inviteError } = await guard.supabase
+      .from("invites")
+      .update({ status: "revoked" })
+      .ilike("email", email.replace(/[\\%_]/g, "\\$&"))
+      .eq("status", "pending")
+      .select("id");
+    if (inviteError) return { error: inviteError.message };
+    invitesCancelled = invites?.length ?? 0;
+  }
+
+  refreshAdmin();
+  const workspaceCount = removed?.length ?? 0;
+  if (workspaceCount === 0 && invitesCancelled === 0) {
+    return {
+      success: "This person already has no workspace access and no pending invites.",
+    };
+  }
+  const parts: string[] = [];
+  if (workspaceCount > 0) {
+    parts.push(
+      workspaceCount === 1
+        ? "Removed from 1 workspace."
+        : `Removed from ${workspaceCount} workspaces.`,
+    );
+  }
+  if (invitesCancelled > 0) {
+    parts.push(
+      invitesCancelled === 1
+        ? "Cancelled 1 pending invite."
+        : `Cancelled ${invitesCancelled} pending invites.`,
+    );
+  }
+  parts.push("Their sign-in is unchanged.");
+  return { success: parts.join(" ") };
+}
+
+/** Cancels one pending invite from the Super Admin directory. */
+export async function revokeInviteAsSuperAdminAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const guard = await requireSuperAdmin();
+  if ("error" in guard) return { error: guard.error };
+
+  const inviteId = str(formData, "invite_id");
+  if (!isUuid(inviteId)) return { error: "That invite was not found." };
+
+  const { data, error } = await guard.supabase
+    .from("invites")
+    .update({ status: "revoked" })
+    .eq("id", inviteId)
+    .eq("status", "pending")
+    .select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "That invite was not found." };
+
+  refreshAdmin();
+  return { success: "Invite cancelled." };
+}
+
 export async function setSuperAdminAction(
   _prev: ActionState,
   formData: FormData,
