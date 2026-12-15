@@ -17,14 +17,16 @@ export default async function AdminLayout({
         </h1>
         <p className="text-sm text-[var(--muted)]">
           Control every user and every workspace. Super Admins have full access
-          to all workspaces, including ones they did not create.
+          to all workspaces, including ones they did not create. Manage Users
+          lists every account, the workspaces each person can open, and the
+          permission they have in each one.
         </p>
         <nav aria-label="Super Admin" className="flex gap-1 border-b border-[var(--border)]">
           <Link
             href="/admin/users"
             className="px-3 py-2 text-sm text-[var(--ink)] hover:underline"
           >
-            Users
+            Manage Users
           </Link>
           <Link
             href="/admin/workspaces"
