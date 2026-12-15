@@ -23,4 +23,17 @@ describe("sanitizeIntakeHtml", () => {
   it("extracts plain text", () => {
     expect(htmlToPlainText("<h2>Title</h2><p>Body text</p>")).toContain("Body text");
   });
+
+  it("keeps underline and app-hosted images, and drops unsafe image sources", () => {
+    const html = sanitizeIntakeHtml(
+      `<p><u>note</u></p><img src="/api/ticket-images/123e4567-e89b-42d3-a456-426614174000" alt="shot" onerror="alert(1)"><img src="javascript:alert(1)" alt="bad">`,
+    );
+    expect(html).toContain("<u>note</u>");
+    expect(html).toContain(
+      'src="/api/ticket-images/123e4567-e89b-42d3-a456-426614174000"',
+    );
+    expect(html).toContain('alt="shot"');
+    expect(html).not.toContain("onerror");
+    expect(html).not.toContain("javascript:");
+  });
 });

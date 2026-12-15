@@ -219,7 +219,7 @@ export async function refineTicketDraft(input: {
           {
             role: "system",
             content:
-              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, ul, ol, li, h2, h3, and a. Do not invent facts the submitter did not provide; use bracketed prompts for missing details.",
+              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, u, ul, ol, li, h2, h3, and a. Do not invent facts the submitter did not provide; use bracketed prompts for missing details.",
           },
           {
             role: "user",

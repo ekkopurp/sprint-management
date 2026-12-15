@@ -2,18 +2,16 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
-import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { MarkReviewedButton } from "@/components/backlog/mark-reviewed-button";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
-import { TicketDescription } from "@/components/backlog/ticket-description";
 import { needsIntakeReview } from "@/lib/intake/review";
 import { loadIntakeTicketDetails } from "@/lib/intake/team-data";
+import { ReadOnlyTicket } from "@/components/backlog/ticket-modal";
 import { TicketForm } from "@/components/backlog/ticket-form";
 import { CommentForm } from "@/components/comments/comment-form";
 import { CommentList } from "@/components/comments/comment-list";
 import { cardClass } from "@/components/ui/styles";
 import { mentionHandleFor } from "@/lib/comments/mentions";
-import { epicOptionLabel } from "@/lib/epics/rules";
 import { formatTimestamp, memberLabel } from "@/lib/format";
 import { canAdmin, canComment, canEditTickets } from "@/lib/rbac";
 import {
@@ -72,23 +70,96 @@ async function Ticket({
   const live = !workspace.archived_at;
   const canEdit = canEditTickets(workspace.role) && live;
   const canPost = canComment(workspace.role) && live;
-  const ticketTags = ticket.tag_ids
-    .map((id) => tags.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t));
-
-  const assignees = ticket.assignee_ids
-    .map((id) => members.find((m) => m.user_id === id))
-    .filter((m): m is NonNullable<typeof m> => Boolean(m));
   const reporter = members.find((m) => m.user_id === ticket.reporter_id);
-  const sprint = sprints.find((s) => s.id === ticket.sprint_id);
-  const epic = epics.find((e) => e.id === ticket.epic_id);
+  const attachmentViews = intake.attachments.map((file) => ({
+    id: file.id,
+    file_name: file.file_name,
+    mime_type: file.mime_type,
+    url: file.mime_type.startsWith("image/") ? `/api/ticket-images/${file.id}` : file.url,
+  }));
 
   const mentionChoices = members
     .filter((m) => m.user_id !== user.id)
     .map((m) => ({ handle: mentionHandleFor(m, members), label: memberLabel(m) }));
 
+  const supplemental = (
+    <>
+      {!canEditTickets(workspace.role) ? (
+        <p className="text-sm text-[var(--muted)]">
+          You have view access, so this ticket is read-only for you. You can still comment.
+        </p>
+      ) : null}
+      {ticket.source === "intake" || intake.addendums.length ? (
+        <section className={cardClass} aria-labelledby="intake-heading">
+          <h2 id="intake-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+            Intake details
+          </h2>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Submitter</dt>
+              <dd className="mt-1 text-[var(--ink)]">{ticket.submitter_name || "Not recorded"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Requests</dt>
+              <dd className="mt-1 text-[var(--ink)]">{ticket.request_count ?? 0}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Subscribers</dt>
+              <dd className="mt-1 text-[var(--ink)]">{intake.subscriberCount}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[var(--muted)]">Upvotes</dt>
+              <dd className="mt-1 text-[var(--ink)]">{intake.upvoteCount}</dd>
+            </div>
+          </dl>
+          <div className="mt-4">
+            <h3 className="text-sm font-medium text-[var(--ink)]">Addendums</h3>
+            {intake.addendums.length ? (
+              <ul className="mt-2 flex flex-col gap-2">
+                {intake.addendums.map((item) => (
+                  <li key={item.id} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm">
+                    <p className="text-xs text-[var(--muted)]">{item.submitter_name}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">{item.body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-[var(--muted)]">No addendums.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+      <section className={cardClass} aria-labelledby="comments-heading">
+        <h2 id="comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
+          Comments ({comments.length})
+        </h2>
+        <CommentList
+          workspaceSlug={workspace.slug}
+          comments={comments}
+          members={members}
+          currentUserId={user.id}
+          isAdmin={canAdmin(workspace.role)}
+          canDelete={canPost}
+        />
+        {canPost ? (
+          <div className="mt-5 border-t border-[var(--border)] pt-4">
+            <CommentForm
+              workspaceSlug={workspace.slug}
+              ticketId={ticket.id}
+              mentionChoices={mentionChoices}
+            />
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-[var(--muted)]">
+            This workspace is archived, so comments are read-only.
+          </p>
+        )}
+      </section>
+    </>
+  );
+
   return (
-    <main className="flex max-w-3xl flex-col gap-6">
+    <main className="flex flex-col gap-6">
       <div>
         <Link
           href={`/w/${workspace.slug}/backlog`}
@@ -144,188 +215,33 @@ async function Ticket({
       </div>
 
       {canEdit && !ticket.archived_at ? (
-        <section className={cardClass} aria-labelledby="details-heading">
-          <h2 id="details-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-            Details
-          </h2>
-          <TicketForm
-            mode="edit"
-            workspaceSlug={workspace.slug}
-            members={members}
-            sprints={sprints}
-            epics={epics}
-            tags={tags}
-            tagsUnavailable={tagResult.unavailable}
-            ticket={ticket}
-          />
-        </section>
-      ) : (
-        <section className={cardClass} aria-labelledby="details-heading">
-          <h2 id="details-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-            Details
-          </h2>
-          {!canEditTickets(workspace.role) ? (
-            <p className="mb-4 text-sm text-[var(--muted)]">
-              You have view access, so this ticket is read-only for you. You can still comment.
-            </p>
-          ) : null}
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <dt className="text-xs text-[var(--muted)]">Description</dt>
-              <dd className="mt-1 text-[var(--ink)]">
-                <TicketDescription description={ticket.description} />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Type</dt>
-              <dd className="mt-1"><TypeBadge type={ticket.ticket_type} /></dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Priority</dt>
-              <dd className="mt-1"><PriorityBadge priority={ticket.priority} /></dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Size</dt>
-              <dd className="mt-1"><SizeBadge size={ticket.size} /></dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Assignees</dt>
-              <dd className="mt-1 text-[var(--ink)]">
-                {assignees.length
-                  ? assignees.map((a) => memberLabel(a)).join(", ")
-                  : "Unassigned"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Sprint</dt>
-              <dd className="mt-1 text-[var(--ink)]">
-                {sprint ? `${sprint.name} (${sprint.status})` : "Backlog (no sprint)"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Epic</dt>
-              <dd className="mt-1 text-[var(--ink)]">
-                {epic ? (
-                  <Link
-                    href={`/w/${workspace.slug}/epics/${epic.id}`}
-                    className="underline"
-                  >
-                    {epicOptionLabel(epic)}
-                  </Link>
-                ) : (
-                  "No epic"
-                )}
-              </dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="text-xs text-[var(--muted)]">Tags</dt>
-              <dd className="mt-1 flex flex-wrap gap-1">
-                {ticketTags.length ? (
-                  ticketTags.map((tag) => (
-                    <TagChip key={tag.id} name={tag.name} color={tag.color} />
-                  ))
-                ) : (
-                  <span className="text-[var(--muted)]">No tags</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-
-      {ticket.source === "intake" || intake.addendums.length || intake.attachments.length ? (
-        <section className={cardClass} aria-labelledby="intake-heading">
-          <h2 id="intake-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-            Intake details
-          </h2>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Submitter</dt>
-              <dd className="mt-1 text-[var(--ink)]">{ticket.submitter_name || "Not recorded"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Requests</dt>
-              <dd className="mt-1 text-[var(--ink)]">{ticket.request_count ?? 0}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Subscribers</dt>
-              <dd className="mt-1 text-[var(--ink)]">{intake.subscriberCount}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--muted)]">Upvotes</dt>
-              <dd className="mt-1 text-[var(--ink)]">{intake.upvoteCount}</dd>
-            </div>
-          </dl>
-          <div className="mt-4">
-            <h3 className="text-sm font-medium text-[var(--ink)]">Description</h3>
-            <div className="mt-1 text-sm">
-              <TicketDescription description={ticket.description} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <h3 className="text-sm font-medium text-[var(--ink)]">Addendums</h3>
-            {intake.addendums.length ? (
-              <ul className="mt-2 flex flex-col gap-2">
-                {intake.addendums.map((item) => (
-                  <li key={item.id} className="rounded-md border border-[var(--border)] px-3 py-2 text-sm">
-                    <p className="text-xs text-[var(--muted)]">{item.submitter_name}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-[var(--ink)]">{item.body}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-sm text-[var(--muted)]">No addendums.</p>
-            )}
-          </div>
-          <div className="mt-4">
-            <h3 className="text-sm font-medium text-[var(--ink)]">Attachments</h3>
-            {intake.attachments.length ? (
-              <ul className="mt-2 flex flex-col gap-1 text-sm">
-                {intake.attachments.map((file) => (
-                  <li key={file.id}>
-                    {file.url ? (
-                      <a href={file.url} className="text-[var(--accent)] underline" target="_blank" rel="noreferrer">
-                        {file.file_name}
-                      </a>
-                    ) : (
-                      <span>{file.file_name}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-sm text-[var(--muted)]">No attachments.</p>
-            )}
-          </div>
-        </section>
-      ) : null}
-
-      <section className={cardClass} aria-labelledby="comments-heading">
-        <h2 id="comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-          Comments ({comments.length})
-        </h2>
-        <CommentList
+        <TicketForm
+          mode="edit"
+          descriptionPresentation="view-until-edit"
+          showImageRail
           workspaceSlug={workspace.slug}
-          comments={comments}
           members={members}
-          currentUserId={user.id}
-          isAdmin={canAdmin(workspace.role)}
-          canDelete={canPost}
+          sprints={sprints}
+          epics={epics}
+          tags={tags}
+          tagsUnavailable={tagResult.unavailable}
+          ticket={ticket}
+          attachments={attachmentViews}
+          belowFields={supplemental}
         />
-        {canPost ? (
-          <div className="mt-5 border-t border-[var(--border)] pt-4">
-            <CommentForm
-              workspaceSlug={workspace.slug}
-              ticketId={ticket.id}
-              mentionChoices={mentionChoices}
-            />
-          </div>
-        ) : (
-          <p className="mt-4 text-sm text-[var(--muted)]">
-            This workspace is archived, so comments are read-only.
-          </p>
-        )}
-      </section>
+      ) : (
+        <ReadOnlyTicket
+          ticket={ticket}
+          workspaceSlug={workspace.slug}
+          members={members}
+          sprints={sprints}
+          epics={epics}
+          tags={tags}
+          attachments={attachmentViews}
+          fillHeight={false}
+          belowFields={supplemental}
+        />
+      )}
     </main>
   );
 }

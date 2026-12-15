@@ -133,11 +133,15 @@ export function WorkspaceCreateMenu({
         open={modal === "ticket"}
         title="Create ticket"
         onClose={() => setModal(null)}
+        size="screen"
       >
         <TicketForm
           mode="create"
           variant="modal"
           formIdPrefix="modal-ticket"
+          fillHeight
+          showImageRail
+          descriptionPresentation="editor"
           workspaceSlug={workspaceSlug}
           members={createProps.members}
           sprints={createProps.sprints}

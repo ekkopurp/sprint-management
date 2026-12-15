@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { secondaryButtonClass } from "@/components/ui/styles";
+import { imageAttachmentIds } from "@/lib/tickets/description-images";
+import type { TicketAttachmentView } from "@/lib/actions/ticket-panel";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+export function imageFileProblem(file: File): string | null {
+  if (!IMAGE_TYPES.has(file.type)) return `${file.name} must be a JPEG, PNG, WebP, or GIF.`;
+  if (file.size <= 0) return `${file.name} is empty.`;
+  if (file.size > MAX_BYTES) return `${file.name} is larger than 10 MB.`;
+  return null;
+}
+
+export function TicketImageRail({
+  descriptionHtml,
+  attachments,
+  pendingFiles,
+  canAdd,
+  onAddFiles,
+  onRemovePending,
+}: {
+  descriptionHtml: string;
+  attachments: TicketAttachmentView[];
+  pendingFiles: { file: File; url: string }[];
+  canAdd: boolean;
+  onAddFiles: (files: File[]) => void;
+  onRemovePending: (index: number) => void;
+}) {
+  const [expanded, setExpanded] = useState<{ src: string; alt: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pending = pendingFiles;
+  const inlineIds = new Set(imageAttachmentIds(descriptionHtml));
+  const images = attachments.filter(
+    (file) => file.mime_type.startsWith("image/") && file.url && !inlineIds.has(file.id.toLowerCase()),
+  );
+  const otherFiles = attachments.filter((file) => !file.mime_type.startsWith("image/"));
+
+  return (
+    <aside className="flex min-h-0 flex-col gap-3" aria-label="Ticket images">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium text-[var(--ink)]">Images</h2>
+        {canAdd ? (
+          <label className={`${secondaryButtonClass} cursor-pointer px-2 py-1 text-xs`}>
+            Add images
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              multiple
+              className="sr-only"
+              onChange={(event) => {
+                const picked = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                const next: File[] = [];
+                for (const file of picked) {
+                  const problem = imageFileProblem(file);
+                  if (problem) {
+                    setError(problem);
+                    return;
+                  }
+                  next.push(file);
+                }
+                setError(null);
+                if (next.length) onAddFiles(next);
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
+      <p className="text-xs text-[var(--muted)]">
+        Images added here stay on this side. Use Image in the description editor to place one in the text.
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {images.length === 0 && pending.length === 0 ? (
+        <p className="rounded-md border border-dashed border-[var(--border)] px-3 py-8 text-center text-sm text-[var(--muted)]">
+          No attached images yet.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-3">
+          {images.map((file) => (
+            <li key={file.id}>
+              <button
+                type="button"
+                className="block w-full overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
+                onClick={() => file.url && setExpanded({ src: file.url, alt: file.file_name })}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={file.url ?? ""} alt={file.file_name} className="max-h-72 w-full object-contain" />
+              </button>
+              <p className="mt-1 truncate text-xs text-[var(--muted)]">{file.file_name}</p>
+            </li>
+          ))}
+          {pending.map((item, index) => (
+            <li key={item.url}>
+              <button
+                type="button"
+                className="block w-full overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
+                onClick={() => setExpanded({ src: item.url, alt: item.file.name })}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.url} alt={item.file.name} className="max-h-72 w-full object-contain" />
+              </button>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <p className="truncate text-xs text-[var(--muted)]">{item.file.name}</p>
+                {canAdd ? (
+                  <button
+                    type="button"
+                    className="text-xs text-[var(--muted)] underline"
+                    onClick={() => onRemovePending(index)}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {otherFiles.length ? (
+        <div>
+          <h3 className="text-xs font-medium text-[var(--muted)]">Other files</h3>
+          <ul className="mt-1 flex flex-col gap-1 text-sm">
+            {otherFiles.map((file) => (
+              <li key={file.id}>
+                {file.url ? (
+                  <a href={file.url} className="text-[var(--accent)] underline" target="_blank" rel="noreferrer">
+                    {file.file_name}
+                  </a>
+                ) : (
+                  <span>{file.file_name}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {expanded ? <ImageLightbox src={expanded.src} alt={expanded.alt} onClose={() => setExpanded(null)} /> : null}
+    </aside>
+  );
+}
+
+function ImageLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+      <button type="button" aria-label="Close image" className="absolute inset-0" onClick={onClose} />
+      <div className="relative z-10 flex max-h-full max-w-5xl flex-col items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} className="max-h-[85vh] max-w-full object-contain" />
+        <button type="button" className={`${secondaryButtonClass} bg-white`} onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}

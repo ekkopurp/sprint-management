@@ -135,6 +135,8 @@ export type ActionState = {
   success?: string;
   /** Non-blocking note (e.g. ticket saved but assignees could not be written). */
   warning?: string;
+  /** Description HTML after image uploads, so the editor can drop temporary blob URLs. */
+  description?: string | null;
   inviteLink?: string;
   inviteEmail?: string;
   inviteLinks?: string[];

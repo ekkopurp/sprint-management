@@ -15,6 +15,8 @@ import {
   nextTagColor,
   type NewTagInput,
 } from "@/lib/tickets/tags";
+import { finalizeTicketMedia, prepareDescription, } from "@/lib/tickets/attachments";
+import { stripPendingImages } from "@/lib/tickets/description-images";
 import { parseShortName, parseTicketInput } from "@/lib/tickets/validate";
 import { flushTicketNotifications } from "@/lib/intake/notifications";
 import type { ActionState } from "@/types/app";
@@ -201,6 +203,11 @@ async function syncTicketAssignees(
   return null;
 }
 
+function joinWarnings(...parts: Array<string | null | undefined>): string | undefined {
+  const text = parts.filter(Boolean).join(" ");
+  return text || undefined;
+}
+
 function formGetters(formData: FormData) {
   return {
     get: (key: string) => str(formData, key),
@@ -230,10 +237,12 @@ export async function createTicketAction(
     .maybeSingle();
   if (!stage) return { error: "This workspace has no board stages yet." };
 
+  const initialDescription = prepareDescription(stripPendingImages(fields.description ?? ""));
   const { data: ticket, error } = await guard.supabase
     .from("tickets")
     .insert({
       ...fields,
+      description: initialDescription,
       assignee_id: null,
       workspace_id: guard.workspace.id,
       stage_id: stage.id,
@@ -243,6 +252,19 @@ export async function createTicketAction(
     .single();
   if (error) return { error: friendlyError(error.message) };
 
+  const media = await finalizeTicketMedia({
+    ticketId: ticket.id as string,
+    description: fields.description,
+    formData,
+  });
+  if ((media.description ?? null) !== (initialDescription ?? null)) {
+    await guard.supabase
+      .from("tickets")
+      .update({ description: media.description })
+      .eq("id", ticket.id)
+      .eq("workspace_id", guard.workspace.id);
+  }
+
   const tagError = await syncTicketTags(guard, ticket.id as string, tagIds, newTags);
   const assigneeError = await syncTicketAssignees(
     guard,
@@ -250,21 +272,17 @@ export async function createTicketAction(
     assignee_ids,
   );
   refresh(guard.workspace.slug);
-  if (tagError) {
-    return {
-      success: `Created ticket #${ticket.number}: ${fields.title}`,
-      warning: tagError.includes("still appears")
+  const success = `Created ticket #${ticket.number}: ${fields.title}`;
+  const warning = joinWarnings(
+    tagError
+      ? tagError.includes("still appears")
         ? tagError
-        : `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`,
-    };
-  }
-  if (assigneeError) {
-    return {
-      success: `Created ticket #${ticket.number}: ${fields.title}`,
-      warning: assigneeError,
-    };
-  }
-  return { success: `Created ticket #${ticket.number}: ${fields.title}` };
+        : `Tags could not be saved: ${tagError}. The ticket still appears in the backlog.`
+      : null,
+    assigneeError,
+    media.warning,
+  );
+  return { success, warning, description: media.description };
 }
 
 export async function updateTicketAction(
@@ -282,9 +300,23 @@ export async function updateTicketAction(
   if (!parsed.ok) return { error: parsed.error };
   const { tagIds, newTags, assignee_ids, ...fields } = parsed.value;
 
+  const { data: owned } = await guard.supabase
+    .from("tickets")
+    .select("id")
+    .eq("id", ticketId)
+    .eq("workspace_id", guard.workspace.id)
+    .maybeSingle();
+  if (!owned) return { error: "That ticket was not found, or you cannot change it." };
+
+  const media = await finalizeTicketMedia({
+    ticketId,
+    description: fields.description,
+    formData,
+  });
+
   const { data, error } = await guard.supabase
     .from("tickets")
-    .update({ ...fields, assignee_id: null })
+    .update({ ...fields, description: media.description, assignee_id: null })
     .eq("id", ticketId)
     .eq("workspace_id", guard.workspace.id)
     .select("id, number");
@@ -295,18 +327,16 @@ export async function updateTicketAction(
   const assigneeError = await syncTicketAssignees(guard, ticketId, assignee_ids);
   await flushTicketNotifications();
   refresh(guard.workspace.slug);
-  if (tagError) {
-    return {
-      success: "Ticket saved.",
-      warning: tagError.includes("still appears")
+  const warning = joinWarnings(
+    tagError
+      ? tagError.includes("still appears")
         ? tagError
-        : `Tags could not be updated: ${tagError}`,
-    };
-  }
-  if (assigneeError) {
-    return { success: "Ticket saved.", warning: assigneeError };
-  }
-  return { success: "Ticket saved." };
+        : `Tags could not be updated: ${tagError}`
+      : null,
+    assigneeError,
+    media.warning,
+  );
+  return { success: "Ticket saved.", warning, description: media.description };
 }
 
 /** Quick move from the backlog list: put a ticket in a sprint, or back in the backlog. */

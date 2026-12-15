@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BacklogSplitBoard } from "@/components/backlog/backlog-split-board";
+import { TicketModalProvider } from "@/components/backlog/ticket-modal";
 import { CompactFilters } from "@/components/backlog/compact-filters";
 import { TicketTable } from "@/components/backlog/ticket-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -84,6 +85,15 @@ async function Backlog({
     );
     const totalPoints = tickets.reduce((sum, t) => sum + (t.points ?? 0), 0);
     return (
+      <TicketModalProvider
+        workspaceSlug={workspace.slug}
+        members={members}
+        sprints={sprints}
+        epics={epics}
+        tags={tags}
+        tagsUnavailable={tagResult.unavailable}
+        canEdit={canEdit}
+      >
       <main className="flex flex-col gap-3">
         <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} archived />
         {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
@@ -123,6 +133,7 @@ async function Backlog({
           )}
         </section>
       </main>
+      </TicketModalProvider>
     );
   }
 
@@ -133,6 +144,15 @@ async function Backlog({
   );
 
   return (
+    <TicketModalProvider
+      workspaceSlug={workspace.slug}
+      members={members}
+      sprints={sprints}
+      epics={epics}
+      tags={tags}
+      tagsUnavailable={tagResult.unavailable}
+      canEdit={canEdit}
+    >
     <main className="flex flex-col gap-3">
       <BacklogHeader workspaceName={workspace.name} canEdit={canEdit} />
       {assigneesUnavailable ? <AssigneesUnavailableNotice /> : null}
@@ -176,6 +196,7 @@ async function Backlog({
         />
       )}
     </main>
+    </TicketModalProvider>
   );
 }
 

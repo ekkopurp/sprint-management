@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
+import { useTicketModal } from "@/components/backlog/ticket-modal";
 import { SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
 import { needsIntakeReview } from "@/lib/intake/review";
@@ -63,6 +65,8 @@ export function BacklogTicketPreview({
   onDragStart: (ticketId: string, event: React.DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
 }) {
+  const openTicket = useTicketModal();
+  const ignoreClick = useRef(false);
   const tagById = new Map(tags.map((t) => [t.id, t]));
   const ticketTags = ticket.tag_ids
     .map((id) => tagById.get(id))
@@ -74,7 +78,17 @@ export function BacklogTicketPreview({
       data-ticket-number={ticket.number}
       draggable={draggable}
       onDragStart={draggable ? (event) => onDragStart(ticket.id, event) : undefined}
-      onDragEnd={draggable ? onDragEnd : undefined}
+      onDragEnd={
+        draggable
+          ? () => {
+              ignoreClick.current = true;
+              onDragEnd();
+              window.setTimeout(() => {
+                ignoreClick.current = false;
+              }, 50);
+            }
+          : undefined
+      }
       className={`relative overflow-hidden rounded-md border bg-white py-2.5 pl-3.5 pr-3 shadow-sm ${
         needsIntakeReview(ticket) ? "border-amber-300 bg-amber-50/40" : "border-[var(--border)]"
       } ${
@@ -89,13 +103,27 @@ export function BacklogTicketPreview({
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium leading-snug text-[var(--ink)]">
           <span className="mr-1 text-xs font-normal text-[var(--muted)]">#{ticket.number}</span>
-          <Link
-            href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
-            draggable={false}
-            className="hover:underline"
-          >
-            {ticket.title}
-          </Link>
+          {openTicket ? (
+            <button
+              type="button"
+              draggable={false}
+              className="text-left hover:underline"
+              onClick={() => {
+                if (ignoreClick.current) return;
+                openTicket(ticket);
+              }}
+            >
+              {ticket.title}
+            </button>
+          ) : (
+            <Link
+              href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
+              draggable={false}
+              className="hover:underline"
+            >
+              {ticket.title}
+            </Link>
+          )}
         </p>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <TypeBadge type={ticket.ticket_type} />

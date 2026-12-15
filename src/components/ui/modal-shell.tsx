@@ -9,11 +9,14 @@ export function ModalShell({
   title,
   onClose,
   children,
+  size = "default",
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** `screen` leaves only a small margin so the dialog covers almost the whole viewport. */
+  size?: "default" | "screen";
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -21,7 +24,7 @@ export function ModalShell({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -49,7 +52,9 @@ export function ModalShell({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative z-10 flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-xl outline-none"
+        className={`relative z-10 flex w-full flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-xl outline-none ${
+          size === "screen" ? "h-[calc(100dvh-1.5rem)] max-w-none" : "max-h-full max-w-6xl"
+        }`}
       >
         <header className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 sm:px-5">
           <h2 id={titleId} className="text-base font-semibold text-[var(--ink)]">
@@ -63,7 +68,13 @@ export function ModalShell({
             Close
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
+        <div
+          className={`min-h-0 flex-1 px-4 py-4 sm:px-5 ${
+            size === "screen" ? "overflow-hidden" : "overflow-y-auto"
+          }`}
+        >
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

@@ -5,16 +5,18 @@ const ALLOWED_TAGS = new Set([
   "b",
   "em",
   "i",
+  "u",
   "ul",
   "ol",
   "li",
   "h2",
   "h3",
   "a",
+  "img",
   "div",
 ]);
 
-const VOID_TAGS = new Set(["br"]);
+const VOID_TAGS = new Set(["br", "img"]);
 
 function escapeText(value: string): string {
   return value
@@ -38,6 +40,20 @@ function safeHref(raw: string): string | null {
   const href = decodeBasic(raw).trim();
   if (/^(https?:\/\/|mailto:)/i.test(href) && !/[\s<>"']/.test(href)) {
     return href;
+  }
+  return null;
+}
+
+/** https images, or images this app serves for a ticket attachment. */
+export function safeImageSrc(raw: string): string | null {
+  const src = decodeBasic(raw).trim();
+  if (/^https:\/\/[^\s<>"']+$/i.test(src)) return src;
+  if (
+    /^\/api\/ticket-images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      src,
+    )
+  ) {
+    return src;
   }
   return null;
 }
@@ -95,6 +111,16 @@ export function sanitizeIntakeHtml(input: string): string {
       output += href
         ? `<a href="${escapeText(href)}" rel="noopener noreferrer" target="_blank">`
         : "<a>";
+      continue;
+    }
+
+    if (tag === "img") {
+      const srcMatch = /\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2] ?? "");
+      const src = srcMatch ? safeImageSrc(srcMatch[2] ?? srcMatch[3] ?? srcMatch[4] ?? "") : null;
+      if (!src) continue;
+      const altMatch = /\balt\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2] ?? "");
+      const alt = decodeBasic(altMatch?.[2] ?? altMatch?.[3] ?? altMatch?.[4] ?? "").slice(0, 200);
+      output += `<img src="${escapeText(src)}" alt="${escapeText(alt)}">`;
       continue;
     }
 

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useTicketModal } from "@/components/backlog/ticket-modal";
 import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
@@ -31,6 +34,7 @@ export function TicketTable({
   tags: TagOption[];
   canEdit: boolean;
 }) {
+  const openTicket = useTicketModal();
   const memberById = new Map(members.map((m) => [m.user_id, m]));
   const sprintById = new Map(sprints.map((s) => [s.id, s]));
   const epicById = new Map(epics.map((e) => [e.id, e]));
@@ -71,12 +75,22 @@ export function TicketTable({
                   {ticket.number}
                 </td>
                 <td className="px-3 py-2">
-                  <Link
-                    href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
-                    className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
-                  >
-                    {ticket.title}
-                  </Link>
+                  {openTicket ? (
+                    <button
+                      type="button"
+                      className="text-left font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                      onClick={() => openTicket(ticket)}
+                    >
+                      {ticket.title}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/w/${workspaceSlug}/backlog/${ticket.number}`}
+                      className="font-medium text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
+                    >
+                      {ticket.title}
+                    </Link>
+                  )}
                   {needsIntakeReview(ticket) ? (
                     <span className="ml-2 inline-flex">
                       <NeedsReviewBadge />
