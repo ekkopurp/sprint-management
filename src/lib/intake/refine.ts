@@ -155,40 +155,14 @@ function screenName(text: string): string | undefined {
   return `${match[1]} ${match[2].toLowerCase()}`;
 }
 
-type ProductHint = { test: RegExp; actor: string; place: string; benefit: string; value: string };
-
-const PRODUCT_HINTS: ProductHint[] = [
-  {
-    test: /hosted page/i,
-    actor: "donor",
-    place: "hosted donation page",
-    benefit: "donors can finish the hosted page and complete the gift",
-    value:
-      "This protects donation revenue. Donors who cannot finish the hosted page leave before the gift is completed.",
-  },
-  {
-    test: /payroll giving/i,
-    actor: "payroll administrator",
-    place: "payroll giving flow",
-    benefit: "payroll giving no longer needs manual follow-up",
-    value:
-      "This reduces the operational cost of payroll giving by removing manual follow-up after the request.",
-  },
-];
-
-function hintFor(title: string, text: string): ProductHint | undefined {
-  const source = `${title} ${text}`;
-  return PRODUCT_HINTS.find((hint) => hint.test.test(source));
-}
-
-function actorFrom(title: string, text: string): string {
+function actorFrom(text: string): string {
   const explicit = text.match(/\bas an?\s+([^,.]{2,40})/i);
   if (explicit) return explicit[1].trim().toLowerCase();
   if (/\bdonors?\b/i.test(text)) return "donor";
   if (/\bfinance\b/i.test(text)) return "finance admin";
   if (/\badmins?\b/i.test(text)) return "admin";
   if (/\bcustomers?\b/i.test(text)) return "customer";
-  return hintFor(title, text)?.actor ?? "user";
+  return "user";
 }
 
 function article(actor: string): string {
@@ -203,7 +177,7 @@ function goalFrom(title: string, text: string): string {
     return /^(?:a|an|the)\b/i.test(goal) ? `have ${goal}` : goal;
   }
   if (/\bbutton\b/i.test(text) && /page|screen|form/i.test(`${title} ${text}`)) {
-    const place = screenName(text) ?? hintFor(title, text)?.place ?? "screen in this request";
+    const place = screenName(text) ?? "screen in this request";
     return `use a working button on the ${place}`;
   }
   const name = title.trim();
@@ -228,8 +202,6 @@ function benefitFrom(title: string, text: string, actor: string): string {
   }
   const valued = splitSentences(text).find((sentence) => BUSINESS_VALUE_RE.test(sentence));
   if (valued) return valued.replace(/[.!?]+$/, "");
-  const hint = hintFor(title, text);
-  if (hint) return hint.benefit;
   const name = title.trim() || "this work";
   return `${actor}s are no longer blocked on ${name}`;
 }
@@ -254,18 +226,17 @@ function resolutionFrom(title: string, text: string): string {
     const outcome = uncapitalize(desiredOutcome(clip(text)).replace(/[.!?]+$/, ""));
     return sentence(`When this is done, ${outcome}`);
   }
-  return sentence(`Deliver ${name} so that ${benefitFrom(title, text, actorFrom(title, text))}`);
+  return sentence(`Deliver ${name} so that ${benefitFrom(title, text, actorFrom(text))}`);
 }
 
 function boundaryFrom(title: string, text: string): { frontend: string; backend: string } {
   const parts = splitSentences(text);
   const frontendHits = parts.filter((part) => FRONTEND_RE.test(part) && !isFailure(part));
   const backendHits = parts.filter((part) => BACKEND_RE.test(part) && !isFailure(part));
-  const hint = hintFor(title, text);
-  const place = hint?.place ?? screenName(text) ?? (title.trim() || "the related screen");
+  const place = screenName(text) ?? (title.trim() || "the related screen");
   const outcome = text.trim() && isFailure(text)
     ? uncapitalize(desiredOutcome(clip(text)).replace(/[.!?]+$/, ""))
-    : benefitFrom(title, text, actorFrom(title, text));
+    : benefitFrom(title, text, actorFrom(text));
   return {
     frontend: frontendHits.length
       ? `The screen change follows the draft: ${joinSentences(frontendHits)}`
@@ -276,11 +247,9 @@ function boundaryFrom(title: string, text: string): { frontend: string; backend:
   };
 }
 
-function valueFrom(title: string, text: string, benefit: string): string {
+function valueFrom(text: string, benefit: string): string {
   const hits = splitSentences(text).filter((sentence) => BUSINESS_VALUE_RE.test(sentence));
   if (hits.length) return joinSentences(hits);
-  const hint = hintFor(title, text);
-  if (hint) return hint.value;
   return `This improves operational efficiency because ${benefit}.`;
 }
 
@@ -290,7 +259,7 @@ function userStoryFrom(title: string, text: string): string {
     const story = existing[0].trim();
     return /[.!?]$/.test(story) ? story : `${story}.`;
   }
-  const actor = actorFrom(title, text);
+  const actor = actorFrom(text);
   return `As ${article(actor)} ${actor}, I want to ${goalFrom(title, text)}, so that ${benefitFrom(title, text, actor)}.`;
 }
 
@@ -298,7 +267,7 @@ function stepsFrom(title: string, text: string): string {
   const numbered = [...text.matchAll(/(?:^|\n)\s*(?:\d+[.)]|step\s*\d+)\s+([^\n]+)/gi)].map((match) =>
     match[1].trim(),
   );
-  const place = screenName(text) ?? hintFor(title, text)?.place ?? (title.trim() || "affected screen");
+  const place = screenName(text) ?? (title.trim() || "affected screen");
   const items = numbered.length
     ? numbered
     : [
@@ -331,7 +300,7 @@ export function buildRulesRefinedHtml(input: {
     section("Intended resolution", resolutionFrom(title, text)),
     section("Frontend", boundary.frontend),
     section("Backend", boundary.backend),
-    section("Business value", valueFrom(title, text, benefitFrom(title, text, actorFrom(title, text)))),
+    section("Business value", valueFrom(text, benefitFrom(title, text, actorFrom(text)))),
   ];
   if (input.ticketType === "bug") {
     parts.push(`<h2>Steps to reproduce</h2>${stepsFrom(title, text)}`);

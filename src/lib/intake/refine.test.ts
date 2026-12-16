@@ -48,7 +48,8 @@ describe("refinement criteria", () => {
       attachmentCount: 0,
     });
     expect(result.refinedHtml).toContain("Hosted Page");
-    expect(result.refinedHtml).toMatch(/As a donor, I want to/i);
+    expect(result.refinedHtml).toMatch(/As a user, I want to complete the change for Hosted Page/i);
+    expect(result.refinedHtml).not.toMatch(/donor|donation revenue/i);
     expect(result.refinedHtml).not.toMatch(/replace the brackets|describe the problem|\[role\]/i);
     expect(result.findings.length).toBeGreaterThan(0);
   });
@@ -64,10 +65,11 @@ describe("refinement criteria", () => {
     expect(html).toMatch(/As a donor, I want to use a working button on the hosted page, so that donors can finish checkout/i);
     expect(html).toMatch(/button on the hosted page screen is broken/i);
     expect(html).toMatch(/When this is done, the button on the hosted page screen works, so donors can finish checkout/i);
-    expect(html).toMatch(/On the hosted donation page, change what the person sees and uses\. The result is that the button/i);
-    expect(html).toMatch(/store and return the data the hosted donation page needs/i);
+    expect(html).toMatch(/On the hosted page, change what the person sees and uses\. The result is that the button/i);
+    expect(html).toMatch(/store and return the data the hosted page needs/i);
     expect(html).not.toContain("Details from the draft");
-    expect(html).toMatch(/donation revenue/i);
+    expect(html).toMatch(/operational efficiency because donors can finish checkout/i);
+    expect(html).not.toMatch(/donation revenue|hosted donation page/i);
     expect(html).not.toMatch(/request in the draft is true/i);
     expect(html).toContain("<h2>Frontend</h2>");
     expect(html).toContain("<h2>Backend</h2>");
