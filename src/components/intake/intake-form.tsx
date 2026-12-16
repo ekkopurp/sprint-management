@@ -113,6 +113,8 @@ export function IntakeForm() {
   const [addendum, setAddendum] = useState("");
   const [modalMessage, setModalMessage] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ number: number; title: string } | null>(null);
+  const [backlogTickets, setBacklogTickets] = useState<SimilarTicket[]>([]);
+  const [backlogNote, setBacklogNote] = useState("Loading the unassigned backlog.");
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +214,36 @@ export function IntakeForm() {
       window.clearTimeout(handle);
     };
   }, [workspaceId, title, description, epicId]);
+
+  useEffect(() => {
+    if (!confirmation || !workspaceId) return;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      setBacklogNote("Loading the unassigned backlog.");
+    }, 0);
+    fetch(`/api/intake/backlog?workspaceId=${encodeURIComponent(workspaceId)}`)
+      .then(async (response) => {
+        const body = (await response.json()) as { tickets?: SimilarTicket[]; error?: string };
+        if (!response.ok) throw new Error(body.error || "The backlog could not be loaded.");
+        if (cancelled) return;
+        const tickets = body.tickets ?? [];
+        setBacklogTickets(tickets);
+        setBacklogNote(
+          tickets.length
+            ? "Add a note or upvote a ticket that is still in the unassigned backlog."
+            : "This workspace has no unassigned backlog tickets yet.",
+        );
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setBacklogTickets([]);
+        setBacklogNote(error instanceof Error ? error.message : "The backlog could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [confirmation, workspaceId]);
 
   const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
   const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
@@ -330,7 +362,11 @@ export function IntakeForm() {
       setModalMessage(body.error || "The addendum could not be saved.");
       return;
     }
-    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    const requestCount = body.requestCount ?? preview.requestCount;
+    setPreview({ ...preview, requestCount });
+    setBacklogTickets((current) =>
+      current.map((ticket) => (ticket.id === preview.id ? { ...ticket, requestCount } : ticket)),
+    );
     setAddendum("");
     setModalMessage("Your context was added to this ticket. You will get status emails.");
   }
@@ -352,7 +388,11 @@ export function IntakeForm() {
       setModalMessage(body.error || "The upvote could not be saved.");
       return;
     }
-    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    const requestCount = body.requestCount ?? preview.requestCount;
+    setPreview({ ...preview, requestCount });
+    setBacklogTickets((current) =>
+      current.map((ticket) => (ticket.id === preview.id ? { ...ticket, requestCount } : ticket)),
+    );
     setModalMessage(
       body.alreadyUpvoted
         ? "You already upvoted this ticket. You are still subscribed to status emails."
@@ -362,6 +402,7 @@ export function IntakeForm() {
 
   if (confirmation) {
     return (
+      <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
         <p className="text-sm text-[var(--ink)]">
@@ -370,6 +411,26 @@ export function IntakeForm() {
         <p className="text-sm text-[var(--muted)]">
           We will email you when this ticket moves into an active sprint and when it is done.
         </p>
+        <section className="flex flex-col gap-3" aria-labelledby="confirmation-backlog-heading">
+          <h2 id="confirmation-backlog-heading" className="text-base font-medium text-[var(--ink)]">
+            Unassigned backlog
+          </h2>
+          <p className="text-sm text-[var(--muted)]">{backlogNote}</p>
+          <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1">
+            {backlogTickets.map((ticket) => (
+              <li key={ticket.id}>
+                <SimilarTicketButton
+                  ticket={ticket}
+                  onOpen={(next) => {
+                    setPreview(next);
+                    setModalMessage(null);
+                    setAddendum("");
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
         <button
           type="button"
           className={primaryButtonClass}
@@ -386,6 +447,8 @@ export function IntakeForm() {
           Submit another request
         </button>
       </main>
+      {ticketPreview()}
+      </>
     );
   }
 
@@ -708,7 +771,13 @@ export function IntakeForm() {
         </aside>
       </div>
 
-      {preview ? (
+      {ticketPreview()}
+    </main>
+  );
+
+  function ticketPreview() {
+    if (!preview) return null;
+    return (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" role="presentation">
           <div
             role="dialog"
@@ -778,7 +847,6 @@ export function IntakeForm() {
             )}
           </div>
         </div>
-      ) : null}
-    </main>
-  );
+    );
+  }
 }

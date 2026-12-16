@@ -79,6 +79,65 @@ export async function listIntakeEpics(
   };
 }
 
+export async function listUnassignedBacklog(
+  workspaceId: string,
+): Promise<
+  { ok: true; tickets: SimilarTicketResult[] } | { ok: false; error: string; status: number }
+> {
+  if (!isUuid(workspaceId)) return { ok: false, error: "Choose a workspace.", status: 400 };
+  const admin = createAdminClient();
+  const { data: workspace } = await admin
+    .from("workspaces")
+    .select("id")
+    .eq("id", workspaceId)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (!workspace) return { ok: false, error: "That workspace was not found.", status: 404 };
+
+  const { data, error } = await admin
+    .from("tickets")
+    .select("id, number, title, description, ticket_type, request_count, assignee_id")
+    .eq("workspace_id", workspaceId)
+    .is("archived_at", null)
+    .is("sprint_id", null)
+    .order("number", { ascending: false })
+    .limit(200);
+  if (error) {
+    return {
+      ok: false,
+      error: missingSchema(error.message) ? MIGRATION_HINT : "The backlog could not be loaded.",
+      status: 500,
+    };
+  }
+
+  const rows = (data ?? []) as Array<{
+    id: string;
+    number: number;
+    title: string;
+    description: string | null;
+    ticket_type: string;
+    request_count: number | null;
+    assignee_id: string | null;
+  }>;
+  const unassigned = await unassignedTicketIds(
+    admin,
+    rows.map((row) => row.id),
+  );
+  const tickets: SimilarTicketResult[] = rows
+    .filter((row) => !row.assignee_id && unassigned.has(row.id))
+    .map((row) => ({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      ticketType: row.ticket_type,
+      description: sanitizeIntakeHtml(row.description ?? ""),
+      requestCount: Number(row.request_count ?? 0),
+      place: "unassigned_backlog",
+      sprintName: null,
+    }));
+  return { ok: true, tickets };
+}
+
 async function unassignedTicketIds(
   admin: ReturnType<typeof createAdminClient>,
   ticketIds: string[],
