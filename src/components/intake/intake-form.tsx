@@ -61,6 +61,35 @@ function TicketPlaceFlag({ ticket }: { ticket: SimilarTicket }) {
   return <span className="text-xs text-[var(--muted)]">{placeLabel(ticket)}</span>;
 }
 
+function BacklogGroup({
+  title,
+  tickets,
+  empty,
+  onOpen,
+}: {
+  title: string;
+  tickets: SimilarTicket[];
+  empty: string;
+  onOpen: (ticket: SimilarTicket) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium text-[var(--ink)]">{title}</h3>
+      {tickets.length ? (
+        <ul className="flex flex-col gap-2">
+          {tickets.map((ticket) => (
+            <li key={ticket.id}>
+              <SimilarTicketButton ticket={ticket} onOpen={onOpen} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-[var(--muted)]">{empty}</p>
+      )}
+    </div>
+  );
+}
+
 function SimilarTicketButton({
   ticket,
   onOpen,
@@ -114,7 +143,7 @@ export function IntakeForm() {
   const [modalMessage, setModalMessage] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ number: number; title: string } | null>(null);
   const [backlogTickets, setBacklogTickets] = useState<SimilarTicket[]>([]);
-  const [backlogNote, setBacklogNote] = useState("Loading the unassigned backlog.");
+  const [backlogNote, setBacklogNote] = useState("Loading the backlog.");
 
   useEffect(() => {
     let cancelled = false;
@@ -219,7 +248,7 @@ export function IntakeForm() {
     if (!confirmation || !workspaceId) return;
     let cancelled = false;
     const handle = window.setTimeout(() => {
-      setBacklogNote("Loading the unassigned backlog.");
+      setBacklogNote("Loading the backlog.");
     }, 0);
     fetch(`/api/intake/backlog?workspaceId=${encodeURIComponent(workspaceId)}`)
       .then(async (response) => {
@@ -230,8 +259,8 @@ export function IntakeForm() {
         setBacklogTickets(tickets);
         setBacklogNote(
           tickets.length
-            ? "Add a note or upvote a ticket that is still in the unassigned backlog."
-            : "This workspace has no unassigned backlog tickets yet.",
+            ? "Add a note or upvote an unassigned ticket. Sprint backlog tickets are listed so you can read them first."
+            : "This workspace has no unassigned or sprint backlog tickets yet.",
         );
       })
       .catch((error: unknown) => {
@@ -403,37 +432,47 @@ export function IntakeForm() {
   if (confirmation) {
     return (
       <>
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
-        <p className="text-sm text-[var(--ink)]">
-          Ticket #{confirmation.number}: {confirmation.title}
-        </p>
-        <p className="text-sm text-[var(--muted)]">
-          We will email you when this ticket moves into an active sprint and when it is done.
-        </p>
-        <section className="flex flex-col gap-3" aria-labelledby="confirmation-backlog-heading">
-          <h2 id="confirmation-backlog-heading" className="text-base font-medium text-[var(--ink)]">
-            Unassigned backlog
+      <main className="mx-auto flex h-dvh w-full max-w-2xl flex-col gap-4 overflow-hidden px-4 py-6">
+        <div className="shrink-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
+          <p className="mt-4 text-sm text-[var(--ink)]">
+            Ticket #{confirmation.number}: {confirmation.title}
+          </p>
+          <p className="mt-4 text-sm text-[var(--muted)]">
+            We will email you when this ticket moves into an active sprint and when it is done.
+          </p>
+        </div>
+        <section className="flex min-h-0 flex-1 flex-col gap-3" aria-labelledby="confirmation-backlog-heading">
+          <h2 id="confirmation-backlog-heading" className="shrink-0 text-base font-medium text-[var(--ink)]">
+            Backlog
           </h2>
-          <p className="text-sm text-[var(--muted)]">{backlogNote}</p>
-          <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pr-1">
-            {backlogTickets.map((ticket) => (
-              <li key={ticket.id}>
-                <SimilarTicketButton
-                  ticket={ticket}
-                  onOpen={(next) => {
-                    setPreview(next);
-                    setModalMessage(null);
-                    setAddendum("");
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+          <p className="shrink-0 text-sm text-[var(--muted)]">{backlogNote}</p>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+            <BacklogGroup
+              title="Unassigned backlog"
+              tickets={backlogTickets.filter((ticket) => ticket.place === "unassigned_backlog")}
+              empty="No unassigned backlog tickets."
+              onOpen={(next) => {
+                setPreview(next);
+                setModalMessage(null);
+                setAddendum("");
+              }}
+            />
+            <BacklogGroup
+              title="Sprint backlog"
+              tickets={backlogTickets.filter((ticket) => ticket.place === "sprint_backlog")}
+              empty="No sprint backlog tickets."
+              onOpen={(next) => {
+                setPreview(next);
+                setModalMessage(null);
+                setAddendum("");
+              }}
+            />
+          </div>
         </section>
         <button
           type="button"
-          className={primaryButtonClass}
+          className={`${primaryButtonClass} shrink-0`}
           onClick={() => {
             setConfirmation(null);
             setTitle("");
