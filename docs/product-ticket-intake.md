@@ -27,5 +27,5 @@ The script is safe to run more than once.
 
 Add these in `.env.local` and in Vercel if you want model refinement or real email delivery:
 
-- `OPENAI_API_KEY` for Refine Ticket. Without it, the page still checks the six criteria and offers a structured draft.
+- `OPENAI_API_KEY` for Refine Ticket. Without it, the page still checks the six criteria and writes a structured draft. Missing sections such as the user story, problem, frontend, backend, and business value are filled from the title and description.
 - `RESEND_API_KEY` and `INTAKE_FROM_EMAIL` for status emails.
