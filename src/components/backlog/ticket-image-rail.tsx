@@ -128,7 +128,7 @@ export function TicketImageRail({
                   onClick={() => setExpanded({ src: file.url, alt: file.name })}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={file.url} alt={file.name} className="max-h-72 w-full object-contain" />
+                  <img src={file.url} alt={file.name} className="h-auto w-full" />
                 </button>
                 <ImageNameRow
                   name={file.name}
