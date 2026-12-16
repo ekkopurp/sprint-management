@@ -8,6 +8,7 @@ import {
   takeEmbeddedDataImages,
   type EmbeddedImage,
 } from "@/lib/tickets/description-images";
+import { retargetImageMention } from "@/lib/tickets/image-mentions";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
@@ -109,6 +110,7 @@ export async function finalizeTicketMedia(options: {
   const tokens = options.formData.getAll("inline_tokens").map(String);
   const inlineFiles = filesNamed(options.formData, "inline_images");
   const attachments = filesNamed(options.formData, "attachments");
+  const attachmentTokens = options.formData.getAll("attachment_tokens").map(String);
 
   if (!tokens.length && !attachments.length && !embedded.images.length) {
     return { description: prepareDescription(embedded.html), warning: null };
@@ -148,14 +150,19 @@ export async function finalizeTicketMedia(options: {
 
   html = stripPendingImages(html);
 
-  for (const file of attachments) {
+  for (let index = 0; index < attachments.length; index += 1) {
+    const file = attachments[index];
     const problem = imageProblem(file);
     if (problem) {
       warnings.push(problem);
       continue;
     }
     const id = await uploadOne(admin, options.ticketId, file);
-    if (!id) warnings.push(`${file.name || "An image"} could not be uploaded.`);
+    if (!id) {
+      warnings.push(`${file.name || "An image"} could not be uploaded.`);
+      continue;
+    }
+    html = retargetImageMention(html, attachmentTokens[index] ?? "", id);
   }
 
   return {

@@ -9,9 +9,17 @@ import { TicketImageRail, imageFileProblem } from "@/components/backlog/ticket-i
 import { RichTextEditor } from "@/components/intake/rich-text-editor";
 import { FormMessage } from "@/components/ui/form-message";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
-import { createTicketAction, updateTicketAction } from "@/lib/actions/ticket-actions";
+import { createTicketAction, renameTicketImageAction, updateTicketAction } from "@/lib/actions/ticket-actions";
 import type { TicketAttachmentView } from "@/lib/actions/ticket-panel";
 import { epicOptionLabel } from "@/lib/epics/rules";
+import { imageAttachmentIds } from "@/lib/tickets/description-images";
+import {
+  imageNameProblem,
+  labelImageMention,
+  normalizeImageName,
+  removeImageMentions,
+  uniqueImageName,
+} from "@/lib/tickets/image-mentions";
 import {
   TICKET_PRIORITIES,
   TICKET_PRIORITY_LABELS,
@@ -95,7 +103,11 @@ export function TicketForm({
   const [editingDescription, setEditingDescription] = useState(
     (descriptionPresentation ?? (mode === "create" ? "editor" : "view-until-edit")) === "editor",
   );
-  const [pendingAttachments, setPendingAttachments] = useState<{ file: File; url: string }[]>([]);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    { token: string; file: File; url: string }[]
+  >([]);
+  const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
+  const [hoveredImageId, setHoveredImageId] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [inlineFiles, setInlineFiles] = useState<Map<string, File>>(() => new Map());
   const [appliedSave, setAppliedSave] = useState<ActionState>(null);
@@ -142,6 +154,56 @@ export function TicketForm({
   );
 
   const columnClass = fillHeight ? "min-h-0 overflow-y-auto" : "";
+  const namedAttachments = attachments.map((file) => ({
+    ...file,
+    file_name: nameOverrides[file.id] ?? file.file_name,
+  }));
+  const inlineIds = new Set(imageAttachmentIds(descriptionHtml));
+  const imageChoices = [
+    ...namedAttachments
+      .filter(
+        (file) =>
+          file.mime_type.startsWith("image/") && file.url && !inlineIds.has(file.id.toLowerCase()),
+      )
+      .map((file) => ({ id: file.id, name: file.file_name })),
+    ...pendingAttachments.map((item) => ({ id: item.token, name: item.file.name })),
+  ];
+  const imageNames: Record<string, string> = {};
+  for (const file of namedAttachments) {
+    if (file.mime_type.startsWith("image/")) imageNames[file.id.toLowerCase()] = file.file_name;
+  }
+  for (const item of pendingAttachments) imageNames[item.token.toLowerCase()] = item.file.name;
+  const activeHover = hoveredImageId
+    ? (imageChoices.find((choice) => choice.id.toLowerCase() === hoveredImageId.toLowerCase())?.id ?? null)
+    : null;
+
+  async function renameImage(imageId: string, rawName: string, pending: boolean) {
+    const name = normalizeImageName(rawName);
+    const taken = [
+      ...namedAttachments
+        .filter((file) => file.mime_type.startsWith("image/") && file.id !== imageId)
+        .map((file) => file.file_name),
+      ...pendingAttachments.filter((item) => item.token !== imageId).map((item) => item.file.name),
+    ];
+    const problem = imageNameProblem(name, taken);
+    if (problem) return problem;
+    if (pending) {
+      setPendingAttachments((current) =>
+        current.map((item) => {
+          if (item.token !== imageId || item.file.name === name) return item;
+          return { ...item, file: new File([item.file], name, { type: item.file.type }) };
+        }),
+      );
+      setDescriptionHtml((html) => labelImageMention(html, imageId, name));
+      return null;
+    }
+    if (!ticket) return "Save the ticket before renaming this image.";
+    const result = await renameTicketImageAction(workspaceSlug, ticket.id, imageId, name);
+    if ("error" in result) return result.error;
+    setNameOverrides((current) => ({ ...current, [imageId]: result.fileName }));
+    setDescriptionHtml((html) => labelImageMention(html, imageId, result.fileName));
+    return null;
+  }
 
   return (
     <div
@@ -157,7 +219,10 @@ export function TicketForm({
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        for (const item of pendingAttachments) data.append("attachments", item.file);
+        for (const item of pendingAttachments) {
+          data.append("attachment_tokens", item.token);
+          data.append("attachments", item.file);
+        }
         for (const [token, file] of inlineFiles) {
           data.append("inline_tokens", token);
           data.append("inline_images", file);
@@ -205,7 +270,10 @@ export function TicketForm({
             id={id("description")}
             value={descriptionHtml}
             onChange={setDescriptionHtml}
+            describedBy={id("description-hint")}
             minHeightClass={mode === "create" ? "min-h-28" : "min-h-40"}
+            imageChoices={showImageRail ? imageChoices : undefined}
+            onImageHover={showImageRail ? setHoveredImageId : undefined}
             onImageFile={async (file) => {
               const problem = imageFileProblem(file);
               if (problem) {
@@ -227,7 +295,11 @@ export function TicketForm({
             id={id("description")}
             className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"
           >
-            <TicketDescription description={descriptionHtml} />
+            <TicketDescription
+              description={descriptionHtml}
+              imageNames={imageNames}
+              onImageHover={setHoveredImageId}
+            />
           </div>
         )}
         {imageError ? (
@@ -235,8 +307,9 @@ export function TicketForm({
             {imageError}
           </p>
         ) : null}
-        <p className="text-xs text-[var(--muted)]">
+        <p id={id("description-hint")} className="text-xs text-[var(--muted)]">
           Up to {DESCRIPTION_MAX.toLocaleString()} characters of text. Paste screenshots into the description; images do not count toward that limit.
+          {showImageRail ? " Type @ to tag an image from the Images column." : ""}
         </p>
       </div>
 
@@ -416,24 +489,43 @@ export function TicketForm({
       <div className={columnClass}>
         <TicketImageRail
           descriptionHtml={descriptionHtml}
-          attachments={attachments}
+          attachments={namedAttachments}
           pendingFiles={pendingAttachments}
           canAdd
+          highlightedId={activeHover}
+          onRenameImage={renameImage}
           onAddFiles={(files) =>
-            setPendingAttachments((current) =>
-              [
-                ...current,
-                ...files.map((file) => ({ file, url: URL.createObjectURL(file) })),
-              ].slice(0, 8),
-            )
-          }
-          onRemovePending={(index) =>
             setPendingAttachments((current) => {
-              const removed = current[index];
-              if (removed) URL.revokeObjectURL(removed.url);
-              return current.filter((_, item) => item !== index);
+              const next = [...current];
+              const taken = () => [
+                ...namedAttachments
+                  .filter((file) => file.mime_type.startsWith("image/"))
+                  .map((file) => file.file_name),
+                ...next.map((item) => item.file.name),
+              ];
+              for (const file of files) {
+                if (next.length >= 8) break;
+                const name = uniqueImageName(file.name || "image", taken());
+                const renamed =
+                  name === file.name ? file : new File([file], name, { type: file.type });
+                next.push({
+                  token: crypto.randomUUID(),
+                  file: renamed,
+                  url: URL.createObjectURL(renamed),
+                });
+              }
+              return next;
             })
           }
+          onRemovePending={(index) => {
+            const removed = pendingAttachments[index];
+            if (removed) {
+              URL.revokeObjectURL(removed.url);
+              setDescriptionHtml((html) => removeImageMentions(html, removed.token));
+              if (hoveredImageId === removed.token) setHoveredImageId(null);
+            }
+            setPendingAttachments((current) => current.filter((_, item) => item !== index));
+          }}
         />
       </div>
     ) : null}

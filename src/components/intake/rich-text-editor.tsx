@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useState, useRef, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/components/ui/styles";
+import { filterImageChoices, mentionQueryBeforeCaret } from "@/lib/tickets/image-mentions";
 
 const TOOLS: { label: string; command: string; value?: string }[] = [
   { label: "Heading", command: "formatBlock", value: "h2" },
@@ -13,6 +15,36 @@ const TOOLS: { label: string; command: string; value?: string }[] = [
 ];
 
 export type InsertedImage = { src: string; token?: string };
+
+export type ImageMentionChoice = { id: string; name: string };
+
+type MentionMenu = { query: string; index: number; top: number; left: number };
+
+function findMentionQuery(editor: HTMLElement): { query: string; range: Range } | null {
+  const selection = window.getSelection();
+  if (!selection || !selection.isCollapsed || selection.rangeCount === 0) return null;
+  const anchor = selection.anchorNode;
+  if (!anchor || !editor.contains(anchor) || anchor.nodeType !== Node.TEXT_NODE) return null;
+  const text = anchor.textContent ?? "";
+  const before = text.slice(0, selection.anchorOffset);
+  const found = mentionQueryBeforeCaret(before);
+  if (!found) return null;
+  const range = document.createRange();
+  range.setStart(anchor, found.at);
+  range.setEnd(anchor, selection.anchorOffset);
+  return { query: found.query, range };
+}
+
+function lockImageMentions(editor: HTMLElement) {
+  for (const mention of editor.querySelectorAll("[data-image-mention]")) {
+    if (mention instanceof HTMLElement) mention.contentEditable = "false";
+  }
+}
+
+function mentionIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest("[data-image-mention]")?.getAttribute("data-image-mention") ?? null;
+}
 
 function clipboardImages(data: DataTransfer): File[] {
   const fromFiles = [...data.files].filter((file) => file.type.startsWith("image/"));
@@ -81,6 +113,8 @@ export function RichTextEditor({
   onChange,
   describedBy,
   onImageFile,
+  imageChoices,
+  onImageHover,
   minHeightClass = "min-h-40",
 }: {
   id: string;
@@ -89,16 +123,30 @@ export function RichTextEditor({
   describedBy?: string;
   /** When set, the toolbar can insert an image. The caller decides how the file is stored. */
   onImageFile?: (file: File) => Promise<InsertedImage | null>;
+  /** Images that can be tagged with @. Omit to leave @ as ordinary text. */
+  imageChoices?: ImageMentionChoice[];
+  onImageHover?: (imageId: string | null) => void;
   minHeightClass?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [menu, setMenu] = useState<MentionMenu | null>(null);
+  const menuId = `${id}-image-mentions`;
+  const matches = imageChoices && menu ? filterImageChoices(imageChoices, menu.query) : [];
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     if (node.innerHTML !== value) node.innerHTML = value;
+    lockImageMentions(node);
   }, [value]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener("scroll", close, true);
+    return () => window.removeEventListener("scroll", close, true);
+  }, [menu]);
 
   function run(command: string, commandValue?: string) {
     ref.current?.focus();
@@ -166,6 +214,100 @@ export function RichTextEditor({
     void placeImages(images);
   }
 
+  function syncMentionMenu() {
+    const editor = ref.current;
+    if (!editor || !imageChoices) {
+      setMenu(null);
+      return;
+    }
+    const found = findMentionQuery(editor);
+    if (!found) {
+      setMenu(null);
+      return;
+    }
+    const rect = found.range.getBoundingClientRect();
+    const below = rect.bottom + 4;
+    const top = below + 220 > window.innerHeight ? Math.max(8, rect.top - 224) : below;
+    setMenu((current) => ({
+      query: found.query,
+      index: current && current.query === found.query ? Math.min(current.index, 7) : 0,
+      top,
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 280)),
+    }));
+  }
+
+  function insertImageMention(choice: ImageMentionChoice) {
+    const editor = ref.current;
+    if (!editor) return;
+    editor.focus();
+    const found = findMentionQuery(editor);
+    const span = document.createElement("span");
+    span.dataset.imageMention = choice.id;
+    span.contentEditable = "false";
+    span.textContent = `@${choice.name}`;
+    const space = document.createTextNode("\u00a0");
+    if (found) {
+      found.range.deleteContents();
+      found.range.insertNode(space);
+      space.before(span);
+      const caret = document.createRange();
+      caret.setStartAfter(space);
+      caret.collapse(true);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(caret);
+    } else {
+      editor.append(span, space);
+    }
+    setMenu(null);
+    onChange(editor.innerHTML);
+  }
+
+  function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (menu && imageChoices) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenu(null);
+        return;
+      }
+      if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        setMenu((current) =>
+          current
+            ? { ...current, index: (current.index + delta + matches.length) % matches.length }
+            : current,
+        );
+        return;
+      }
+      if (matches.length && (event.key === "Enter" || event.key === "Tab")) {
+        event.preventDefault();
+        const choice = matches[Math.min(menu.index, matches.length - 1)];
+        if (choice) insertImageMention(choice);
+        return;
+      }
+    }
+
+    if (event.key !== "Backspace" || menu) return;
+    const selection = window.getSelection();
+    const editor = ref.current;
+    if (!selection?.isCollapsed || !editor) return;
+    const anchor = selection.anchorNode;
+    const offset = selection.anchorOffset;
+    let previous: Node | null = null;
+    if (anchor?.nodeType === Node.TEXT_NODE && offset === 0) previous = anchor.previousSibling;
+    else if (anchor instanceof HTMLElement && offset > 0) previous = anchor.childNodes[offset - 1] ?? null;
+    if (!(previous instanceof HTMLElement) || !previous.dataset.imageMention) return;
+    event.preventDefault();
+    previous.remove();
+    onChange(editor.innerHTML);
+  }
+
+  function onEditorMouseOver(event: MouseEvent<HTMLDivElement>) {
+    const id = mentionIdFromTarget(event.target);
+    if (id) onImageHover?.(id);
+  }
+
   return (
     <div className="rounded-md border border-[var(--border)] bg-white">
       <div className="flex flex-wrap gap-1 border-b border-[var(--border)] p-2" role="toolbar" aria-label="Description formatting">
@@ -216,10 +358,22 @@ export function RichTextEditor({
         role="textbox"
         aria-multiline="true"
         aria-describedby={describedBy}
+        aria-autocomplete={imageChoices ? "list" : undefined}
+        aria-controls={menu ? menuId : undefined}
         contentEditable
         suppressContentEditableWarning
-        className={`${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
-        onInput={() => onChange(ref.current?.innerHTML ?? "")}
+        className={`${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_[data-image-mention]]:rounded [&_[data-image-mention]]:bg-[var(--surface-2)] [&_[data-image-mention]]:px-1 [&_[data-image-mention]]:font-medium [&_[data-image-mention]]:text-[var(--accent)] [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
+        onInput={() => {
+          onChange(ref.current?.innerHTML ?? "");
+          syncMentionMenu();
+        }}
+        onKeyUp={(event) => {
+          if (event.key === "Escape") return;
+          syncMentionMenu();
+        }}
+        onKeyDown={onEditorKeyDown}
+        onMouseUp={syncMentionMenu}
+        onMouseOver={onEditorMouseOver}
         onPaste={onPaste}
         onDragOver={(event) => {
           if (!onImageFile) return;
@@ -229,6 +383,50 @@ export function RichTextEditor({
         }}
         onDrop={onDrop}
       />
+      {menu && imageChoices && typeof document !== "undefined"
+        ? createPortal(
+            <ul
+              id={menuId}
+              role="listbox"
+              aria-label="Uploaded images"
+              className="fixed z-[70] max-h-56 w-64 overflow-auto rounded-md border border-[var(--border)] bg-white py-1 shadow-lg"
+              style={{ top: menu.top, left: menu.left }}
+            >
+              {matches.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-[var(--muted)]">
+                  {imageChoices.length === 0
+                    ? "Add an image in the Images column, then type @ to tag it."
+                    : `No image name matches “${menu.query}”.`}
+                </li>
+              ) : (
+                matches.map((choice, index) => {
+                  const active = index === Math.min(menu.index, matches.length - 1);
+                  return (
+                    <li key={choice.id} role="presentation">
+                      <button
+                        type="button"
+                        role="option"
+                        id={`${menuId}-${index}`}
+                        aria-selected={active}
+                        className={`block w-full px-3 py-1.5 text-left text-sm ${active ? "bg-[var(--surface-2)] text-[var(--ink)]" : "text-[var(--ink)]"}`}
+                        onMouseEnter={() =>
+                          setMenu((current) => (current ? { ...current, index } : current))
+                        }
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          insertImageMention(choice);
+                        }}
+                      >
+                        {choice.name}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
