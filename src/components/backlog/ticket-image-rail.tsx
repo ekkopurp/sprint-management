@@ -122,7 +122,7 @@ export function TicketImageRail({
                   type="button"
                   className={`block w-full overflow-hidden rounded-md border bg-[var(--surface)] ${
                     highlighted
-                      ? "border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2"
+                      ? "border-[#ffbf1a] ring-[6px] ring-[#ffbf1a] ring-offset-2 ring-offset-white"
                       : "border-[var(--border)]"
                   }`}
                   onClick={() => setExpanded({ src: file.url, alt: file.name })}
