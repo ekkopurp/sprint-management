@@ -270,6 +270,7 @@ export function ReadOnlyTicket({
   belowFields?: React.ReactNode;
   fillHeight?: boolean;
 }) {
+  const [hoveredImageId, setHoveredImageId] = useState<string | null>(null);
   const assignees = ticket.assignee_ids
     .map((id) => members.find((member) => member.user_id === id))
     .filter((member): member is MemberRow => Boolean(member));
@@ -279,6 +280,10 @@ export function ReadOnlyTicket({
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is TagOption => Boolean(tag));
   const columnClass = fillHeight ? "min-h-0 overflow-y-auto" : "";
+  const imageNames: Record<string, string> = {};
+  for (const file of attachments) {
+    if (file.mime_type.startsWith("image/")) imageNames[file.id.toLowerCase()] = file.file_name;
+  }
 
   return (
     <div className={`grid gap-6 lg:grid-cols-2 ${fillHeight ? "min-h-0 flex-1" : "items-start"}`}>
@@ -287,7 +292,11 @@ export function ReadOnlyTicket({
           <div className="sm:col-span-2">
             <dt className="text-xs text-[var(--muted)]">Description</dt>
             <dd className="mt-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <TicketDescription description={ticket.description} />
+              <TicketDescription
+                description={ticket.description}
+                imageNames={imageNames}
+                onImageHover={setHoveredImageId}
+              />
             </dd>
           </div>
           <div>
@@ -353,6 +362,7 @@ export function ReadOnlyTicket({
           attachments={attachments}
           pendingFiles={[]}
           canAdd={false}
+          highlightedId={hoveredImageId}
           onAddFiles={() => {}}
           onRemovePending={() => {}}
         />

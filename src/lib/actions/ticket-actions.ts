@@ -15,8 +15,10 @@ import {
   nextTagColor,
   type NewTagInput,
 } from "@/lib/tickets/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { finalizeTicketMedia, prepareDescription, } from "@/lib/tickets/attachments";
 import { stripPendingImages } from "@/lib/tickets/description-images";
+import { imageNameProblem, labelImageMention, normalizeImageName } from "@/lib/tickets/image-mentions";
 import {
   SPRINT_GROUPS_SAVE_WARNING,
   isSprintGroupsUnavailableError,
@@ -468,6 +470,71 @@ async function setArchived(
   await flushTicketNotifications();
   refresh(guard.workspace.slug);
   return { success: archived ? "Ticket archived." : "Ticket restored." };
+}
+
+/** Rename an image already stored on a ticket. The description tag keeps pointing at the same image. */
+export async function renameTicketImageAction(
+  workspaceSlug: string,
+  ticketId: string,
+  attachmentId: string,
+  fileName: string,
+): Promise<{ fileName: string } | { error: string }> {
+  const guard = await requireTicketEditor(workspaceSlug);
+  if ("error" in guard) return { error: guard.error ?? "You cannot change this ticket." };
+  if (!isUuid(ticketId) || !isUuid(attachmentId)) {
+    return { error: "That image was not found." };
+  }
+
+  const name = normalizeImageName(fileName);
+  const { data: ticket } = await guard.supabase
+    .from("tickets")
+    .select("id, description")
+    .eq("id", ticketId)
+    .eq("workspace_id", guard.workspace.id)
+    .maybeSingle();
+  if (!ticket) return { error: "That ticket was not found, or you cannot change it." };
+
+  const { data: files, error: filesError } = await guard.supabase
+    .from("ticket_attachments")
+    .select("id, file_name, mime_type")
+    .eq("ticket_id", ticketId);
+  if (filesError) return { error: friendlyError(filesError.message) };
+
+  const rows = (files ?? []) as { id: string; file_name: string; mime_type: string }[];
+  const current = rows.find((row) => row.id === attachmentId);
+  if (!current || !String(current.mime_type).startsWith("image/")) {
+    return { error: "That image was not found." };
+  }
+  const others = rows
+    .filter((row) => row.id !== attachmentId && String(row.mime_type).startsWith("image/"))
+    .map((row) => String(row.file_name));
+  const problem = imageNameProblem(name, others);
+  if (problem) return { error: problem };
+  if (name === current.file_name) return { fileName: name };
+
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin
+      .from("ticket_attachments")
+      .update({ file_name: name })
+      .eq("id", attachmentId)
+      .eq("ticket_id", ticketId);
+    if (error) return { error: friendlyError(error.message) };
+  } catch {
+    return { error: "That image could not be renamed." };
+  }
+
+  const description = typeof ticket.description === "string" ? ticket.description : "";
+  const labeled = description ? labelImageMention(description, attachmentId, name) : description;
+  if (labeled !== description) {
+    await guard.supabase
+      .from("tickets")
+      .update({ description: labeled })
+      .eq("id", ticketId)
+      .eq("workspace_id", guard.workspace.id);
+  }
+
+  return { fileName: name };
 }
 
 export async function archiveTicketAction(

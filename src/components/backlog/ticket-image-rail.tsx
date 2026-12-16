@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { secondaryButtonClass } from "@/components/ui/styles";
+import { inputClass, secondaryButtonClass } from "@/components/ui/styles";
 import { imageAttachmentIds } from "@/lib/tickets/description-images";
+import { bringImageToFront, normalizeImageName } from "@/lib/tickets/image-mentions";
 import type { TicketAttachmentView } from "@/lib/actions/ticket-panel";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -16,29 +17,55 @@ export function imageFileProblem(file: File): string | null {
   return null;
 }
 
+type RailImage = {
+  id: string;
+  name: string;
+  url: string;
+  pendingIndex?: number;
+};
+
 export function TicketImageRail({
   descriptionHtml,
   attachments,
   pendingFiles,
   canAdd,
+  highlightedId = null,
   onAddFiles,
   onRemovePending,
+  onRenameImage,
 }: {
   descriptionHtml: string;
   attachments: TicketAttachmentView[];
-  pendingFiles: { file: File; url: string }[];
+  pendingFiles: { token: string; file: File; url: string }[];
   canAdd: boolean;
+  /** Image to show first, with a highlighted border, while its tag is hovered. */
+  highlightedId?: string | null;
   onAddFiles: (files: File[]) => void;
   onRemovePending: (index: number) => void;
+  onRenameImage?: (imageId: string, name: string, pending: boolean) => Promise<string | null>;
 }) {
   const [expanded, setExpanded] = useState<{ src: string; alt: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = pendingFiles;
   const inlineIds = new Set(imageAttachmentIds(descriptionHtml));
-  const images = attachments.filter(
-    (file) => file.mime_type.startsWith("image/") && file.url && !inlineIds.has(file.id.toLowerCase()),
-  );
+  const savedImages: RailImage[] = attachments
+    .filter(
+      (file) => file.mime_type.startsWith("image/") && file.url && !inlineIds.has(file.id.toLowerCase()),
+    )
+    .map((file) => ({ id: file.id, name: file.file_name, url: file.url ?? "" }));
+  const pendingImages: RailImage[] = pending.map((item, index) => ({
+    id: item.token,
+    name: item.file.name,
+    url: item.url,
+    pendingIndex: index,
+  }));
+  const images = bringImageToFront([...savedImages, ...pendingImages], highlightedId);
   const otherFiles = attachments.filter((file) => !file.mime_type.startsWith("image/"));
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    document.getElementById(`ticket-image-${highlightedId}`)?.scrollIntoView({ block: "nearest" });
+  }, [highlightedId]);
 
   return (
     <aside className="flex min-h-0 flex-col gap-3" aria-label="Ticket images">
@@ -72,7 +99,9 @@ export function TicketImageRail({
         ) : null}
       </div>
       <p className="text-xs text-[var(--muted)]">
-        Images added here stay on this side. Use Image in the description editor to place one in the text.
+        Images added here stay beside the description. Rename one, then type @ in the description to tag it.
+        Hovering that tag moves the image to the top of this list and outlines it. Use Image in the description
+        editor to place a picture in the text instead.
       </p>
       {error ? (
         <p role="alert" className="text-sm text-red-700">
@@ -85,43 +114,41 @@ export function TicketImageRail({
         </p>
       ) : (
         <ul className="grid grid-cols-1 gap-3">
-          {images.map((file) => (
-            <li key={file.id}>
-              <button
-                type="button"
-                className="block w-full overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
-                onClick={() => file.url && setExpanded({ src: file.url, alt: file.file_name })}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={file.url ?? ""} alt={file.file_name} className="max-h-72 w-full object-contain" />
-              </button>
-              <p className="mt-1 truncate text-xs text-[var(--muted)]">{file.file_name}</p>
-            </li>
-          ))}
-          {pending.map((item, index) => (
-            <li key={item.url}>
-              <button
-                type="button"
-                className="block w-full overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
-                onClick={() => setExpanded({ src: item.url, alt: item.file.name })}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.url} alt={item.file.name} className="max-h-72 w-full object-contain" />
-              </button>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <p className="truncate text-xs text-[var(--muted)]">{item.file.name}</p>
-                {canAdd ? (
-                  <button
-                    type="button"
-                    className="text-xs text-[var(--muted)] underline"
-                    onClick={() => onRemovePending(index)}
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-            </li>
-          ))}
+          {images.map((file) => {
+            const highlighted = highlightedId?.toLowerCase() === file.id.toLowerCase();
+            return (
+              <li key={file.id} id={`ticket-image-${file.id}`}>
+                <button
+                  type="button"
+                  className={`block w-full overflow-hidden rounded-md border bg-[var(--surface)] ${
+                    highlighted
+                      ? "border-[var(--accent)] ring-2 ring-[var(--accent)] ring-offset-2"
+                      : "border-[var(--border)]"
+                  }`}
+                  onClick={() => setExpanded({ src: file.url, alt: file.name })}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={file.url} alt={file.name} className="max-h-72 w-full object-contain" />
+                </button>
+                <ImageNameRow
+                  name={file.name}
+                  canRename={canAdd && Boolean(onRenameImage)}
+                  onRename={(name) => onRenameImage?.(file.id, name, file.pendingIndex != null) ?? null}
+                  extra={
+                    file.pendingIndex != null && canAdd ? (
+                      <button
+                        type="button"
+                        className="text-xs text-[var(--muted)] underline"
+                        onClick={() => onRemovePending(file.pendingIndex ?? 0)}
+                      >
+                        Remove
+                      </button>
+                    ) : null
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
       {otherFiles.length ? (
@@ -144,6 +171,116 @@ export function TicketImageRail({
       ) : null}
       {expanded ? <ImageLightbox src={expanded.src} alt={expanded.alt} onClose={() => setExpanded(null)} /> : null}
     </aside>
+  );
+}
+
+function ImageNameRow({
+  name,
+  canRename,
+  onRename,
+  extra,
+}: {
+  name: string;
+  canRename: boolean;
+  onRename: (name: string) => Promise<string | null> | string | null;
+  extra?: ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const next = normalizeImageName(draft);
+    if (next === name) {
+      setEditing(false);
+      setError(null);
+      return;
+    }
+    setSaving(true);
+    const problem = await onRename(next);
+    setSaving(false);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setEditing(false);
+  }
+
+  if (!canRename) {
+    return <p className="mt-1 truncate text-xs text-[var(--muted)]">{name}</p>;
+  }
+
+  if (!editing) {
+    return (
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="truncate text-xs text-[var(--muted)]">{name}</p>
+        <span className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            className="text-xs text-[var(--accent)] underline"
+            onClick={() => {
+              setDraft(name);
+              setError(null);
+              setEditing(true);
+            }}
+          >
+            Rename
+          </button>
+          {extra}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <label className="text-xs font-medium text-[var(--ink)]">
+        Image name
+        <input
+          value={draft}
+          maxLength={200}
+          autoFocus
+          className={`${inputClass} mt-1 w-full py-1 text-xs`}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void save();
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setDraft(name);
+              setError(null);
+              setEditing(false);
+            }
+          }}
+        />
+      </label>
+      {error ? (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <button type="button" className={`${secondaryButtonClass} px-2 py-1 text-xs`} disabled={saving} onClick={() => void save()}>
+          {saving ? "Saving…" : "Save name"}
+        </button>
+        <button
+          type="button"
+          className="text-xs text-[var(--muted)] underline"
+          disabled={saving}
+          onClick={() => {
+            setDraft(name);
+            setError(null);
+            setEditing(false);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

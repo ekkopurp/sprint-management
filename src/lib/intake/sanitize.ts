@@ -14,7 +14,11 @@ const ALLOWED_TAGS = new Set([
   "a",
   "img",
   "div",
+  "span",
 ]);
+
+const IMAGE_MENTION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const VOID_TAGS = new Set(["br", "img"]);
 
@@ -91,6 +95,7 @@ export function sanitizeIntakeHtml(input: string): string {
   const pattern = /<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
+  let imageMentions = 0;
 
   while ((match = pattern.exec(withoutDangerous))) {
     output += escapeText(decodeBasic(withoutDangerous.slice(lastIndex, match.index)));
@@ -101,6 +106,13 @@ export function sanitizeIntakeHtml(input: string): string {
     if (!ALLOWED_TAGS.has(tag)) continue;
 
     if (closing) {
+      if (tag === "span") {
+        if (imageMentions > 0) {
+          output += "</span>";
+          imageMentions -= 1;
+        }
+        continue;
+      }
       if (!VOID_TAGS.has(tag)) output += `</${tag}>`;
       continue;
     }
@@ -121,6 +133,15 @@ export function sanitizeIntakeHtml(input: string): string {
       const altMatch = /\balt\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2] ?? "");
       const alt = decodeBasic(altMatch?.[2] ?? altMatch?.[3] ?? altMatch?.[4] ?? "").slice(0, 200);
       output += `<img src="${escapeText(src)}" alt="${escapeText(alt)}">`;
+      continue;
+    }
+
+    if (tag === "span") {
+      const idMatch = /\bdata-image-mention\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2] ?? "");
+      const id = decodeBasic(idMatch?.[2] ?? idMatch?.[3] ?? idMatch?.[4] ?? "").trim();
+      if (!IMAGE_MENTION_ID.test(id)) continue;
+      output += `<span data-image-mention="${id.toLowerCase()}">`;
+      imageMentions += 1;
       continue;
     }
 
