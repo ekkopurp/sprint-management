@@ -107,10 +107,17 @@ function toBacklogTicket(
   };
 }
 
+export type ConfirmationSprintColumn = {
+  id: string;
+  name: string;
+  tickets: SimilarTicketResult[];
+};
+
 export async function listConfirmationBacklog(
   workspaceId: string,
 ): Promise<
-  { ok: true; tickets: SimilarTicketResult[] } | { ok: false; error: string; status: number }
+  | { ok: true; unassigned: SimilarTicketResult[]; sprints: ConfirmationSprintColumn[] }
+  | { ok: false; error: string; status: number }
 > {
   if (!isUuid(workspaceId)) return { ok: false, error: "Choose a workspace.", status: 400 };
   const admin = createAdminClient();
@@ -124,9 +131,10 @@ export async function listConfirmationBacklog(
 
   const { data: sprintData, error: sprintError } = await admin
     .from("sprints")
-    .select("id, name, status")
+    .select("id, name, status, created_at")
     .eq("workspace_id", workspaceId)
-    .eq("status", "planned");
+    .eq("status", "planned")
+    .order("created_at", { ascending: false });
   if (sprintError) {
     return {
       ok: false,
@@ -134,7 +142,12 @@ export async function listConfirmationBacklog(
       status: 500,
     };
   }
-  const plannedSprints = (sprintData ?? []) as Array<{ id: string; name: string; status: string }>;
+  const plannedSprints = (sprintData ?? []) as Array<{
+    id: string;
+    name: string;
+    status: string;
+    created_at: string;
+  }>;
   const sprintNameById = new Map(plannedSprints.map((sprint) => [sprint.id, sprint.name]));
   const plannedIds = plannedSprints.map((sprint) => sprint.id);
 
@@ -175,10 +188,21 @@ export async function listConfirmationBacklog(
   const unassigned = openRows
     .filter((row) => !row.assignee_id && unassignedIds.has(row.id))
     .map((row) => toBacklogTicket(row, "unassigned_backlog", null));
-  const sprintBacklog = ((sprintResult.data ?? []) as BacklogListRow[]).map((row) =>
-    toBacklogTicket(row, "sprint_backlog", row.sprint_id ? (sprintNameById.get(row.sprint_id) ?? null) : null),
-  );
-  return { ok: true, tickets: [...unassigned, ...sprintBacklog] };
+  const ticketsBySprint = new Map<string, SimilarTicketResult[]>();
+  for (const row of (sprintResult.data ?? []) as BacklogListRow[]) {
+    if (!row.sprint_id) continue;
+    const tickets = ticketsBySprint.get(row.sprint_id) ?? [];
+    tickets.push(
+      toBacklogTicket(row, "sprint_backlog", sprintNameById.get(row.sprint_id) ?? null),
+    );
+    ticketsBySprint.set(row.sprint_id, tickets);
+  }
+  const sprints = plannedSprints.map((sprint) => ({
+    id: sprint.id,
+    name: sprint.name,
+    tickets: ticketsBySprint.get(sprint.id) ?? [],
+  }));
+  return { ok: true, unassigned, sprints };
 }
 
 async function unassignedTicketIds(

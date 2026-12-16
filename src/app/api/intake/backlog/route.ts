@@ -7,7 +7,7 @@ export async function GET(request: Request) {
     const workspaceId = new URL(request.url).searchParams.get("workspaceId") ?? "";
     const result = await listConfirmationBacklog(workspaceId);
     if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
-    return Response.json({ tickets: result.tickets });
+    return Response.json({ unassigned: result.unassigned, sprints: result.sprints });
   } catch {
     return Response.json({ error: "The backlog could not be loaded." }, { status: 500 });
   }
