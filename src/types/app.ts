@@ -237,6 +237,8 @@ export type CommentReaction = {
   count: number;
   /** True when the signed-in person already used this emoji on the comment. */
   reacted: boolean;
+  /** Display names of the people who used this emoji, in the order they reacted. */
+  names: string[];
 };
 
 export type CommentRow = {

@@ -11,7 +11,12 @@ import {
   toggleCommentReactionAction,
 } from "@/lib/actions/comment-actions";
 import { mentionPeople, type MentionableMember } from "@/lib/comments/mentions";
-import { buildCommentTree, COMMENT_EMOJIS, type CommentNode } from "@/lib/comments/thread";
+import {
+  buildCommentTree,
+  COMMENT_EMOJI_GROUPS,
+  threadPreview,
+  type CommentNode,
+} from "@/lib/comments/thread";
 import { formatTimestamp } from "@/lib/format";
 import type { CommentRow } from "@/types/app";
 
@@ -60,7 +65,7 @@ export function CommentSection({
       {tree.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">No comments yet.</p>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-4">
           {tree.map((node) => (
             <CommentThread
               key={node.comment.id}
@@ -125,8 +130,13 @@ function CommentThread({
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [reactionError, setReactionError] = useState<string | null>(null);
   const mine = comment.author_id === currentUserId;
+  const preview = depth === 0 ? threadPreview(node) : { hiddenCount: 0, latest: null };
+  const collapsed = preview.hiddenCount > 0 && !expanded;
+  const replyNodes =
+    collapsed && preview.latest ? [{ ...preview.latest, replies: [] }] : node.replies;
 
   async function react(emoji: string) {
     const data = new FormData();
@@ -141,7 +151,13 @@ function CommentThread({
   }
 
   return (
-    <li className="flex flex-col gap-3" style={{ marginLeft: Math.min(depth, 4) * 20 }}>
+    <li className="relative">
+      {depth > 0 ? (
+        <span
+          aria-hidden
+          className="absolute -left-3 top-5 h-0.5 w-3 bg-teal-700/45"
+        />
+      ) : null}
       <article className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
           <span>
@@ -182,19 +198,29 @@ function CommentThread({
           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Reactions">
             {comment.reactions.map((reaction) => (
               <li key={reaction.emoji}>
-                <button
-                  type="button"
-                  disabled={!canPost}
-                  onClick={() => void react(reaction.emoji)}
-                  className={`rounded-full border px-2 py-0.5 text-xs ${
-                    reaction.reacted
-                      ? "border-teal-700 bg-teal-100 text-teal-900"
-                      : "border-[var(--border)] bg-white text-[var(--ink)]"
-                  }`}
-                  aria-pressed={reaction.reacted}
-                >
-                  {reaction.emoji} {reaction.count}
-                </button>
+                <span className="group relative">
+                  <button
+                    type="button"
+                    disabled={!canPost}
+                    onClick={() => void react(reaction.emoji)}
+                    title={reaction.names.join(", ")}
+                    className={`rounded-full border px-2 py-0.5 text-xs ${
+                      reaction.reacted
+                        ? "border-teal-700 bg-teal-100 text-teal-900"
+                        : "border-[var(--border)] bg-white text-[var(--ink)]"
+                    }`}
+                    aria-pressed={reaction.reacted}
+                  >
+                    {reaction.emoji} {reaction.count}
+                    <span className="sr-only">{reaction.names.join(", ")}</span>
+                  </button>
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--ink)] px-2 py-1 text-xs text-white group-hover:block group-focus-within:block"
+                  >
+                    {reaction.names.join(", ")}
+                  </span>
+                </span>
               </li>
             ))}
           </ul>
@@ -233,27 +259,33 @@ function CommentThread({
               ☺
             </button>
             {emojiOpen ? (
-              <ul
-                className="flex max-w-xs flex-wrap gap-1 rounded-md border border-[var(--border)] bg-white p-1"
+              <div
+                className="max-h-56 w-full max-w-sm overflow-y-auto rounded-md border border-[var(--border)] bg-white p-2"
                 role="listbox"
                 aria-label="Emoji reactions"
               >
-                {COMMENT_EMOJIS.map((emoji) => (
-                  <li key={emoji}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={comment.reactions.some(
-                        (reaction) => reaction.emoji === emoji && reaction.reacted,
-                      )}
-                      className="rounded px-1.5 py-1 text-base hover:bg-[var(--surface-2)]"
-                      onClick={() => void react(emoji)}
-                    >
-                      {emoji}
-                    </button>
-                  </li>
+                {COMMENT_EMOJI_GROUPS.map((group) => (
+                  <div key={group.label} className="mb-2 last:mb-0">
+                    <p className="px-1 text-xs font-medium text-[var(--muted)]">{group.label}</p>
+                    <div className="mt-1 grid grid-cols-8 gap-0.5">
+                      {group.emojis.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          role="option"
+                          aria-selected={comment.reactions.some(
+                            (reaction) => reaction.emoji === emoji && reaction.reacted,
+                          )}
+                          className="rounded px-1 py-1 text-lg hover:bg-[var(--surface-2)]"
+                          onClick={() => void react(emoji)}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             ) : null}
             {reactionError ? (
               <span role="alert" className="text-xs text-red-700">
@@ -264,7 +296,7 @@ function CommentThread({
         ) : null}
       </article>
       {replying ? (
-        <div className="border-l-2 border-[var(--border)] pl-3">
+        <div className="mt-3">
           <CommentForm
             workspaceSlug={workspaceSlug}
             ticketId={ticketId}
@@ -274,30 +306,47 @@ function CommentThread({
             submitLabel="Post reply"
             onDone={() => {
               setReplying(false);
+              setExpanded(true);
               onChanged();
             }}
             onCancel={() => setReplying(false)}
           />
         </div>
       ) : null}
-      {node.replies.length ? (
-        <ul className="flex flex-col gap-3">
-          {node.replies.map((reply) => (
-            <CommentThread
-              key={reply.comment.id}
-              node={reply}
-              depth={depth + 1}
-              workspaceSlug={workspaceSlug}
-              ticketId={ticketId}
-              members={members}
-              people={people}
-              currentUserId={currentUserId}
-              isAdmin={isAdmin}
-              canPost={canPost}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
+      {replyNodes.length || preview.hiddenCount > 0 ? (
+        <div className="ml-3 mt-2 border-l-2 border-teal-700/45 pl-3">
+          {preview.hiddenCount > 0 ? (
+            <button
+              type="button"
+              className="relative mb-2 text-left text-xs font-medium text-teal-800 underline before:absolute before:-left-3 before:top-1/2 before:h-0.5 before:w-3 before:-translate-y-1/2 before:bg-teal-700/45"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {expanded
+                ? "Hide replies"
+                : `Show ${preview.hiddenCount} more ${preview.hiddenCount === 1 ? "reply" : "replies"}`}
+            </button>
+          ) : null}
+          {replyNodes.length ? (
+            <ul className="flex flex-col gap-3">
+              {replyNodes.map((reply) => (
+                <CommentThread
+                  key={reply.comment.id}
+                  node={reply}
+                  depth={depth + 1}
+                  workspaceSlug={workspaceSlug}
+                  ticketId={ticketId}
+                  members={members}
+                  people={people}
+                  currentUserId={currentUserId}
+                  isAdmin={isAdmin}
+                  canPost={canPost}
+                  onChanged={onChanged}
+                />
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </li>
   );
@@ -308,7 +357,10 @@ function commentKey(comments: readonly CommentRow[]): string {
     .map(
       (comment) =>
         `${comment.id}:${comment.body}:${comment.edited_at ?? ""}:${comment.reactions
-          .map((reaction) => `${reaction.emoji}${reaction.count}${reaction.reacted ? "1" : "0"}`)
+          .map(
+            (reaction) =>
+              `${reaction.emoji}${reaction.count}${reaction.reacted ? "1" : "0"}${reaction.names.join("+")}`,
+          )
           .join(",")}`,
     )
     .join("|");

@@ -1,11 +1,44 @@
 import type { CommentReaction, CommentRow } from "@/types/app";
 
-export const COMMENT_EMOJIS = ["👍", "❤️", "🎉", "😄", "👀", "✅", "🚀", "🙌"] as const;
+export const COMMENT_EMOJI_GROUPS: { label: string; emojis: readonly string[] }[] = [
+  {
+    label: "Faces",
+    emojis: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+      "🙂", "😉", "😊", "😇", "😍", "😘", "😗", "😙",
+      "😋", "😛", "😜", "🤪", "😝", "🤗", "🤭", "🤔",
+      "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "😌",
+      "😔", "😪", "🤤", "😴", "😷", "🤒", "🤕", "🤢",
+      "🤠", "😎", "🤓", "😕", "😟", "😮", "😯", "😲",
+      "😳", "🥺", "😨", "😰", "😢", "😭", "😱", "😖",
+      "😞", "😓", "😩", "😫", "😤", "😡", "😠", "🤯",
+    ],
+  },
+  {
+    label: "Gestures",
+    emojis: [
+      "👍", "👎", "👏", "🙌", "👐", "🤝", "👊", "✊",
+      "🤞", "✌️", "🤟", "🤘", "👌", "🤌", "👋", "🙏",
+    ],
+  },
+  {
+    label: "Hearts",
+    emojis: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💕", "💖", "💗"],
+  },
+  {
+    label: "Marks",
+    emojis: ["✅", "❌", "❗", "❓", "💯", "🔥", "⭐", "🌟", "💥", "✨", "🎉", "👀", "🚀", "💡"],
+  },
+];
 
-export type CommentEmoji = (typeof COMMENT_EMOJIS)[number];
+export const COMMENT_EMOJIS: readonly string[] = COMMENT_EMOJI_GROUPS.flatMap(
+  (group) => group.emojis,
+);
 
-export function isCommentEmoji(value: string): value is CommentEmoji {
-  return (COMMENT_EMOJIS as readonly string[]).includes(value);
+const COMMENT_EMOJI_SET = new Set(COMMENT_EMOJIS);
+
+export function isCommentEmoji(value: string): boolean {
+  return COMMENT_EMOJI_SET.has(value);
 }
 
 export type CommentNode = {
@@ -38,6 +71,7 @@ export function buildCommentTree(comments: readonly CommentRow[]): CommentNode[]
 export function groupReactions(
   rows: readonly { emoji: string; user_id: string }[],
   currentUserId: string,
+  names: ReadonlyMap<string, string>,
 ): CommentReaction[] {
   const grouped = new Map<string, CommentReaction>();
   for (const row of rows) {
@@ -45,13 +79,39 @@ export function groupReactions(
       emoji: row.emoji,
       count: 0,
       reacted: false,
+      names: [],
     };
     current.count += 1;
     if (row.user_id === currentUserId) current.reacted = true;
+    current.names.push(names.get(row.user_id) || "Someone");
     grouped.set(row.emoji, current);
   }
-  return COMMENT_EMOJIS.flatMap((emoji) => {
-    const reaction = grouped.get(emoji);
-    return reaction ? [reaction] : [];
+  const order = new Map(COMMENT_EMOJIS.map((emoji, index) => [emoji, index]));
+  return [...grouped.values()].sort((a, b) => {
+    const aIndex = order.get(a.emoji) ?? COMMENT_EMOJIS.length;
+    const bIndex = order.get(b.emoji) ?? COMMENT_EMOJIS.length;
+    return aIndex - bIndex;
   });
+}
+
+/**
+ * When a thread has more than one reply, the middle ones can be hidden.
+ * The original comment stays, and `latest` is the newest reply in the thread.
+ */
+export function threadPreview(node: CommentNode): {
+  hiddenCount: number;
+  latest: CommentNode | null;
+} {
+  let count = 0;
+  let latest: CommentNode | null = null;
+  const walk = (current: CommentNode) => {
+    for (const reply of current.replies) {
+      count += 1;
+      if (!latest || reply.comment.created_at >= latest.comment.created_at) latest = reply;
+      walk(reply);
+    }
+  };
+  walk(node);
+  if (count <= 1) return { hiddenCount: 0, latest: null };
+  return { hiddenCount: count - 1, latest };
 }

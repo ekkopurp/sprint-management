@@ -450,29 +450,35 @@ export async function listTicketComments(
   const rows = data as unknown as CommentQueryRow[];
   if (!rows.length) return [];
 
-  const authorIds = [...new Set(rows.map((row) => row.author_id))];
   const commentIds = rows.map((row) => row.id);
-  const [profilesResult, reactionsResult] = await Promise.all([
-    supabase.from("profiles").select("id, email, display_name").in("id", authorIds),
-    supabase
-      .from("comment_reactions")
-      .select("comment_id, user_id, emoji")
-      .in("comment_id", commentIds),
-  ]);
+  const { data: reactionData, error: reactionError } = await supabase
+    .from("comment_reactions")
+    .select("comment_id, user_id, emoji")
+    .in("comment_id", commentIds);
+  const reactionRows = reactionError ? [] : ((reactionData ?? []) as ReactionQueryRow[]);
+
+  const profileIds = [
+    ...new Set([
+      ...rows.map((row) => row.author_id),
+      ...reactionRows.map((reaction) => reaction.user_id),
+    ]),
+  ];
+  const { data: profileData } = await supabase
+    .from("profiles")
+    .select("id, email, display_name")
+    .in("id", profileIds);
 
   const labels = new Map(
-    ((profilesResult.data ?? []) as ProfileLabel[]).map((profile) => [
+    ((profileData ?? []) as ProfileLabel[]).map((profile) => [
       profile.id,
       profile.display_name || profile.email || "Unknown",
     ]),
   );
   const reactionsByComment = new Map<string, ReactionQueryRow[]>();
-  if (!reactionsResult.error) {
-    for (const reaction of (reactionsResult.data ?? []) as ReactionQueryRow[]) {
-      const list = reactionsByComment.get(reaction.comment_id) ?? [];
-      list.push(reaction);
-      reactionsByComment.set(reaction.comment_id, list);
-    }
+  for (const reaction of reactionRows) {
+    const list = reactionsByComment.get(reaction.comment_id) ?? [];
+    list.push(reaction);
+    reactionsByComment.set(reaction.comment_id, list);
   }
 
   return rows.map((row) => ({
@@ -483,6 +489,6 @@ export async function listTicketComments(
     created_at: row.created_at,
     edited_at: row.edited_at,
     parent_id: row.parent_id,
-    reactions: groupReactions(reactionsByComment.get(row.id) ?? [], currentUserId),
+    reactions: groupReactions(reactionsByComment.get(row.id) ?? [], currentUserId, labels),
   }));
 }
