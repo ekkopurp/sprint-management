@@ -5,6 +5,7 @@ import { AssigneePicker } from "@/components/backlog/assignee-picker";
 import { TagPicker } from "@/components/backlog/tag-picker";
 import { SprintGroupPicker } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
+import { TicketImageLayout } from "@/components/backlog/ticket-image-layout";
 import { TicketImageRail, imageFileProblem } from "@/components/backlog/ticket-image-rail";
 import { RichTextEditor } from "@/components/intake/rich-text-editor";
 import { FormMessage } from "@/components/ui/form-message";
@@ -13,6 +14,7 @@ import { createTicketAction, renameTicketImageAction, updateTicketAction } from 
 import type { TicketAttachmentView } from "@/lib/actions/ticket-panel";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import { imageAttachmentIds } from "@/lib/tickets/description-images";
+import { sideGalleryImageCount } from "@/lib/tickets/image-rail";
 import {
   imageNameProblem,
   labelImageMention,
@@ -61,6 +63,8 @@ type Props = {
   attachments?: TicketAttachmentView[];
   /** Right-hand image column. */
   showImageRail?: boolean;
+  /** False while the image list is still loading. */
+  imageGalleryReady?: boolean;
   /** Fill a near-fullscreen dialog instead of growing with the page. */
   fillHeight?: boolean;
   /** Rendered under the fields, still in the left column (comments). Not inside the form. */
@@ -88,6 +92,7 @@ export function TicketForm({
   descriptionPresentation,
   attachments = [],
   showImageRail = false,
+  imageGalleryReady = true,
   fillHeight = false,
   belowFields,
   onSaved,
@@ -205,14 +210,7 @@ export function TicketForm({
     return null;
   }
 
-  return (
-    <div
-      className={
-        showImageRail
-          ? `grid gap-6 lg:grid-cols-2 ${fillHeight ? "min-h-0 flex-1" : "items-start"}`
-          : "flex flex-col gap-6"
-      }
-    >
+  const fields = (
     <div className={`flex min-h-0 flex-col gap-6 ${columnClass}`}>
     <form
       ref={formRef}
@@ -485,13 +483,26 @@ export function TicketForm({
     </form>
     {belowFields}
     </div>
-    {showImageRail ? (
+  );
+
+  if (!showImageRail) return <div className="flex flex-col gap-6">{fields}</div>;
+
+  return (
+    <TicketImageLayout
+      scopeId={ticket?.id ?? formIdPrefix ?? "create"}
+      hasImages={sideGalleryImageCount(descriptionHtml, namedAttachments, pendingAttachments.length) > 0}
+      galleryReady={imageGalleryReady}
+      fillHeight={fillHeight}
+      content={fields}
+      rail={({ id, onHide }) => (
       <div className={columnClass}>
         <TicketImageRail
           descriptionHtml={descriptionHtml}
           attachments={namedAttachments}
           pendingFiles={pendingAttachments}
           canAdd
+          panelId={id}
+          onHide={onHide}
           highlightedId={activeHover}
           onRenameImage={renameImage}
           onAddFiles={(files) =>
@@ -528,7 +539,7 @@ export function TicketForm({
           }}
         />
       </div>
-    ) : null}
-    </div>
+      )}
+    />
   );
 }
