@@ -36,6 +36,48 @@ export function mentionHandleFor(
   return localPart(member.email);
 }
 
+/** The name shown in the @ menu and on a mention chip. */
+export function mentionName(member: MentionableMember): string {
+  const name = member.display_name?.trim() ?? "";
+  if (name && !name.includes("@")) return name;
+  const local = member.email.split("@")[0] ?? "";
+  const words = local.split(/[.+_-]+/).filter(Boolean);
+  if (!words.length) return "Unnamed member";
+  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+export type PersonChoice = { id: string; name: string };
+
+/** Workspace members someone can tag, excluding the person writing the comment. */
+export function mentionPeople(
+  members: readonly MentionableMember[],
+  currentUserId: string,
+): PersonChoice[] {
+  return members
+    .filter((member) => member.user_id !== currentUserId)
+    .map((member) => ({ id: member.user_id, name: mentionName(member) }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+/**
+ * Prefix search for the @ menu.
+ * "Eri" matches "Erin Test 4", and "Test" matches a later word in that name.
+ */
+export function filterPeopleByName<T extends { name: string }>(
+  choices: readonly T[],
+  query: string,
+): T[] {
+  const needle = query.trim().toLowerCase();
+  const matched = needle
+    ? choices.filter((choice) => {
+        const name = choice.name.toLowerCase();
+        if (name.startsWith(needle)) return true;
+        return name.split(/\s+/).some((part) => part.startsWith(needle));
+      })
+    : [...choices];
+  return matched.slice(0, 8);
+}
+
 function localPart(email: string): string {
   return email.split("@")[0].toLowerCase();
 }
@@ -74,12 +116,20 @@ export function segmentComment(
   return segments;
 }
 
+const USER_MENTION_CHIP =
+  /data-user-mention=["']([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})["']/gi;
+
 /** Unique user ids mentioned in the text (people who are not members are ignored). */
 export function extractMentionedUserIds(
   body: string,
   members: readonly MentionableMember[],
 ): string[] {
+  const byId = new Map(members.map((member) => [member.user_id.toLowerCase(), member.user_id]));
   const ids = new Set<string>();
+  for (const match of body.matchAll(USER_MENTION_CHIP)) {
+    const id = byId.get(match[1].toLowerCase());
+    if (id) ids.add(id);
+  }
   for (const segment of segmentComment(body, members)) {
     if (segment.member) ids.add(segment.member.user_id);
   }

@@ -1,18 +1,35 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import { deleteCommentAction } from "@/lib/actions/comment-actions";
 
 export function DeleteCommentButton({
   workspaceSlug,
   commentId,
+  onDeleted,
 }: {
   workspaceSlug: string;
   commentId: string;
+  onDeleted?: () => void;
 }) {
-  const [state, action, pending] = useActionState(deleteCommentAction, null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   return (
-    <form action={action} className="flex items-center gap-2">
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        setPending(true);
+        setError(null);
+        void deleteCommentAction(null, data).then((result) => {
+          setPending(false);
+          if (result?.error) setError(result.error);
+          else onDeleted?.();
+        });
+      }}
+    >
       <input type="hidden" name="workspace_slug" value={workspaceSlug} />
       <input type="hidden" name="comment_id" value={commentId} />
       <button
@@ -22,9 +39,9 @@ export function DeleteCommentButton({
       >
         {pending ? "Deleting…" : "Delete"}
       </button>
-      {state?.error ? (
+      {error ? (
         <span role="alert" className="text-xs text-red-700">
-          {state.error}
+          {error}
         </span>
       ) : null}
     </form>

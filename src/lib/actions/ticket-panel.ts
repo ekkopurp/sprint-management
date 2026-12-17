@@ -45,11 +45,12 @@ export async function loadTicketPanelAction(
   if (!ticket) return { error: "That ticket was not found." };
 
   const [comments, attachmentRows] = await Promise.all([
-    listTicketComments(ticketId),
+    listTicketComments(ticketId, user.id),
     supabase
       .from("ticket_attachments")
       .select("id, file_name, mime_type, storage_path")
       .eq("ticket_id", ticketId)
+      .eq("in_gallery", true)
       .order("created_at", { ascending: true }),
   ]);
 

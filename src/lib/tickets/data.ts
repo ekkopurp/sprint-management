@@ -1,3 +1,4 @@
+import { groupReactions } from "@/lib/comments/thread";
 import { createClient } from "@/lib/supabase/server";
 import { listSprintRecords } from "@/lib/board/data";
 import { loadSprintGroupIdsByTicket } from "@/lib/sprint-groups/data";
@@ -424,24 +425,64 @@ type CommentQueryRow = {
   author_id: string;
   body: string;
   created_at: string;
-  profiles: { email: string; display_name: string | null } | null;
+  edited_at: string | null;
+  parent_id: string | null;
 };
 
-/** Visible (not soft-deleted) comments, oldest first. */
-export async function listTicketComments(ticketId: string): Promise<CommentRow[]> {
+type ProfileLabel = { id: string; email: string; display_name: string | null };
+
+type ReactionQueryRow = { comment_id: string; user_id: string; emoji: string };
+
+/** Visible (not soft-deleted) comments, oldest first, including replies and reactions. */
+export async function listTicketComments(
+  ticketId: string,
+  currentUserId = "",
+): Promise<CommentRow[]> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("comments")
-    .select("id, author_id, body, created_at, profiles!comments_author_id_fkey(email, display_name)")
+    .select("id, author_id, body, created_at, edited_at, parent_id")
     .eq("ticket_id", ticketId)
     .is("deleted_at", null)
     .order("created_at", { ascending: true });
 
-  return ((data ?? []) as unknown as CommentQueryRow[]).map((row) => ({
+  if (error || !data) return [];
+  const rows = data as unknown as CommentQueryRow[];
+  if (!rows.length) return [];
+
+  const authorIds = [...new Set(rows.map((row) => row.author_id))];
+  const commentIds = rows.map((row) => row.id);
+  const [profilesResult, reactionsResult] = await Promise.all([
+    supabase.from("profiles").select("id, email, display_name").in("id", authorIds),
+    supabase
+      .from("comment_reactions")
+      .select("comment_id, user_id, emoji")
+      .in("comment_id", commentIds),
+  ]);
+
+  const labels = new Map(
+    ((profilesResult.data ?? []) as ProfileLabel[]).map((profile) => [
+      profile.id,
+      profile.display_name || profile.email || "Unknown",
+    ]),
+  );
+  const reactionsByComment = new Map<string, ReactionQueryRow[]>();
+  if (!reactionsResult.error) {
+    for (const reaction of (reactionsResult.data ?? []) as ReactionQueryRow[]) {
+      const list = reactionsByComment.get(reaction.comment_id) ?? [];
+      list.push(reaction);
+      reactionsByComment.set(reaction.comment_id, list);
+    }
+  }
+
+  return rows.map((row) => ({
     id: row.id,
     author_id: row.author_id,
-    author_label: row.profiles?.display_name || row.profiles?.email || "Unknown",
+    author_label: labels.get(row.author_id) ?? "Unknown",
     body: row.body,
     created_at: row.created_at,
+    edited_at: row.edited_at,
+    parent_id: row.parent_id,
+    reactions: groupReactions(reactionsByComment.get(row.id) ?? [], currentUserId),
   }));
 }

@@ -9,6 +9,7 @@ import {
   reactToOverviewCommentAction,
 } from "@/lib/actions/overview-actions";
 import { formatTimestamp } from "@/lib/format";
+import { htmlToPlainText, looksLikeHtml } from "@/lib/intake/sanitize";
 import type { OpenCommentItem } from "@/lib/overview/dashboard";
 
 export function OpenCommentsCard({
@@ -68,7 +69,7 @@ export function OpenCommentsCard({
                 </div>
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[var(--ink)]">
-                {comment.body}
+                {looksLikeHtml(comment.body) ? htmlToPlainText(comment.body) : comment.body}
               </p>
             </li>
           ))}

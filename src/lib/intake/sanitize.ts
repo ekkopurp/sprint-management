@@ -137,7 +137,15 @@ export function sanitizeIntakeHtml(input: string): string {
     }
 
     if (tag === "span") {
-      const idMatch = /\bdata-image-mention\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(match[2] ?? "");
+      const attrs = match[2] ?? "";
+      const userMatch = /\bdata-user-mention\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+      const userId = decodeBasic(userMatch?.[2] ?? userMatch?.[3] ?? userMatch?.[4] ?? "").trim();
+      if (IMAGE_MENTION_ID.test(userId)) {
+        output += `<span data-user-mention="${userId.toLowerCase()}">`;
+        imageMentions += 1;
+        continue;
+      }
+      const idMatch = /\bdata-image-mention\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
       const id = decodeBasic(idMatch?.[2] ?? idMatch?.[3] ?? idMatch?.[4] ?? "").trim();
       if (!IMAGE_MENTION_ID.test(id)) continue;
       output += `<span data-image-mention="${id.toLowerCase()}">`;
