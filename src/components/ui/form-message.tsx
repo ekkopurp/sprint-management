@@ -3,7 +3,7 @@ import type { ActionState } from "@/types/app";
 export function FormMessage({ state }: { state: ActionState }) {
   if (!state) return null;
   return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
+    <div className="flex flex-col gap-2">
       {state.error ? (
         <p
           role="alert"
@@ -15,7 +15,7 @@ export function FormMessage({ state }: { state: ActionState }) {
       {state.success ? (
         <p
           role="status"
-          className="w-full rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900"
+          className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900"
         >
           {state.success}
         </p>

@@ -15,26 +15,18 @@ export function MarkReviewedButton({
 }) {
   const [state, action, pending] = useActionState(markTicketReviewedAction, null);
   return (
-    <form action={action} className="contents">
+    <form action={action} className="col-start-1 row-start-1 flex items-center gap-2">
       <input type="hidden" name="workspace_slug" value={workspaceSlug} />
       <input type="hidden" name="ticket_id" value={ticketId} />
-      <button
-        type="submit"
-        className={`${secondaryButtonClass} col-start-1 row-start-1`}
-        disabled={pending}
-      >
+      <FormMessage state={state} />
+      <button type="submit" className={secondaryButtonClass} disabled={pending}>
         {pending ? "Saving…" : "Mark reviewed"}
       </button>
-      {state ? (
-        <div className="col-span-2 col-start-1 row-start-2 min-w-0">
-          <FormMessage state={state} />
-        </div>
-      ) : null}
     </form>
   );
 }
 
-/** Mark reviewed and Archive share one row. The confirmation spans both buttons. */
+/** Mark reviewed and Archive share one row. The confirmation sits to the left of Mark reviewed. */
 export function TicketActionRow({
   workspaceSlug,
   ticketId,
@@ -50,7 +42,7 @@ export function TicketActionRow({
 }) {
   return (
     <div
-      className={`grid w-max shrink-0 grid-cols-[auto_auto] items-center gap-x-2 gap-y-2 ${className}`}
+      className={`grid w-max shrink-0 grid-cols-[auto_auto] items-center gap-x-2 ${className}`}
     >
       {showReview ? (
         <MarkReviewedButton workspaceSlug={workspaceSlug} ticketId={ticketId} />
