@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/components/ui/styles";
+import { filterPeopleByName } from "@/lib/comments/mentions";
 import { filterImageChoices, mentionQueryBeforeCaret } from "@/lib/tickets/image-mentions";
 
 const TOOLS: { label: string; command: string; value?: string }[] = [
@@ -36,7 +37,7 @@ function findMentionQuery(editor: HTMLElement): { query: string; range: Range } 
 }
 
 function lockImageMentions(editor: HTMLElement) {
-  for (const mention of editor.querySelectorAll("[data-image-mention]")) {
+  for (const mention of editor.querySelectorAll("[data-image-mention], [data-user-mention]")) {
     if (mention instanceof HTMLElement) mention.contentEditable = "false";
   }
 }
@@ -115,6 +116,7 @@ export function RichTextEditor({
   onImageFile,
   imageChoices,
   onImageHover,
+  peopleChoices,
   minHeightClass = "min-h-40",
 }: {
   id: string;
@@ -125,6 +127,8 @@ export function RichTextEditor({
   onImageFile?: (file: File) => Promise<InsertedImage | null>;
   /** Images that can be tagged with @. Omit to leave @ as ordinary text. */
   imageChoices?: ImageMentionChoice[];
+  /** People that can be tagged with @. When set, @ searches these names instead of images. */
+  peopleChoices?: ImageMentionChoice[];
   onImageHover?: (imageId: string | null) => void;
   minHeightClass?: string;
 }) {
@@ -132,7 +136,13 @@ export function RichTextEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const [menu, setMenu] = useState<MentionMenu | null>(null);
   const menuId = `${id}-image-mentions`;
-  const matches = imageChoices && menu ? filterImageChoices(imageChoices, menu.query) : [];
+  const matches = menu
+    ? peopleChoices
+      ? filterPeopleByName(peopleChoices, menu.query)
+      : imageChoices
+        ? filterImageChoices(imageChoices, menu.query)
+        : []
+    : [];
 
   useEffect(() => {
     const node = ref.current;
@@ -216,7 +226,7 @@ export function RichTextEditor({
 
   function syncMentionMenu() {
     const editor = ref.current;
-    if (!editor || !imageChoices) {
+    if (!editor || (!peopleChoices && !imageChoices)) {
       setMenu(null);
       return;
     }
@@ -242,7 +252,9 @@ export function RichTextEditor({
     editor.focus();
     const found = findMentionQuery(editor);
     const span = document.createElement("span");
-    span.dataset.imageMention = choice.id;
+    const person = peopleChoices?.some((item) => item.id === choice.id);
+    if (person) span.dataset.userMention = choice.id;
+    else span.dataset.imageMention = choice.id;
     span.contentEditable = "false";
     span.textContent = `@${choice.name}`;
     const space = document.createTextNode("\u00a0");
@@ -264,7 +276,7 @@ export function RichTextEditor({
   }
 
   function onEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (menu && imageChoices) {
+    if (menu && (peopleChoices || imageChoices)) {
       if (event.key === "Escape") {
         event.preventDefault();
         setMenu(null);
@@ -297,7 +309,12 @@ export function RichTextEditor({
     let previous: Node | null = null;
     if (anchor?.nodeType === Node.TEXT_NODE && offset === 0) previous = anchor.previousSibling;
     else if (anchor instanceof HTMLElement && offset > 0) previous = anchor.childNodes[offset - 1] ?? null;
-    if (!(previous instanceof HTMLElement) || !previous.dataset.imageMention) return;
+    if (
+      !(previous instanceof HTMLElement) ||
+      (!previous.dataset.imageMention && !previous.dataset.userMention)
+    ) {
+      return;
+    }
     event.preventDefault();
     previous.remove();
     onChange(editor.innerHTML);
@@ -310,7 +327,7 @@ export function RichTextEditor({
 
   return (
     <div className="rounded-md border border-[var(--border)] bg-white">
-      <div className="flex flex-wrap gap-1 border-b border-[var(--border)] p-2" role="toolbar" aria-label="Description formatting">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border)] p-2" role="toolbar" aria-label="Formatting">
         {TOOLS.map((tool) => (
           <button
             key={tool.label}
@@ -358,11 +375,11 @@ export function RichTextEditor({
         role="textbox"
         aria-multiline="true"
         aria-describedby={describedBy}
-        aria-autocomplete={imageChoices ? "list" : undefined}
+        aria-autocomplete={peopleChoices || imageChoices ? "list" : undefined}
         aria-controls={menu ? menuId : undefined}
         contentEditable
         suppressContentEditableWarning
-        className={`break-words ${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_a]:break-all [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_[data-image-mention]]:rounded [&_[data-image-mention]]:bg-[var(--surface-2)] [&_[data-image-mention]]:px-1 [&_[data-image-mention]]:font-medium [&_[data-image-mention]]:text-[var(--accent)] [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
+        className={`break-words ${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_a]:break-all [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_[data-image-mention]]:rounded [&_[data-image-mention]]:bg-[var(--surface-2)] [&_[data-image-mention]]:px-1 [&_[data-image-mention]]:font-medium [&_[data-image-mention]]:text-[var(--accent)] [&_[data-user-mention]]:rounded [&_[data-user-mention]]:bg-teal-100 [&_[data-user-mention]]:px-1 [&_[data-user-mention]]:font-medium [&_[data-user-mention]]:text-teal-900 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
         onInput={() => {
           onChange(ref.current?.innerHTML ?? "");
           syncMentionMenu();
@@ -383,20 +400,24 @@ export function RichTextEditor({
         }}
         onDrop={onDrop}
       />
-      {menu && imageChoices && typeof document !== "undefined"
+      {menu && (peopleChoices || imageChoices) && typeof document !== "undefined"
         ? createPortal(
             <ul
               id={menuId}
               role="listbox"
-              aria-label="Uploaded images"
+              aria-label={peopleChoices ? "People you can tag" : "Uploaded images"}
               className="fixed z-[70] max-h-56 w-64 overflow-auto rounded-md border border-[var(--border)] bg-white py-1 shadow-lg"
               style={{ top: menu.top, left: menu.left }}
             >
               {matches.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-[var(--muted)]">
-                  {imageChoices.length === 0
-                    ? "Add an image in the Images column, then type @ to tag it."
-                    : `No image name matches “${menu.query}”.`}
+                  {peopleChoices
+                    ? peopleChoices.length === 0
+                      ? "Nobody else is in this workspace yet."
+                      : `No name starts with “${menu.query}”.`
+                    : !imageChoices || imageChoices.length === 0
+                      ? "Add an image in the Images column, then type @ to tag it."
+                      : `No image name matches “${menu.query}”.`}
                 </li>
               ) : (
                 matches.map((choice, index) => {

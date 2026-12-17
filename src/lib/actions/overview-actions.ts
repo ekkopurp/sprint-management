@@ -65,6 +65,7 @@ export async function reactToOverviewCommentAction(
   const { error } = await supabase.from("comment_reactions").insert({
     comment_id: guard.commentId,
     user_id: user.id,
+    emoji: "👀",
   });
 
   // The reactions table is optional until its migration is applied.

@@ -7,10 +7,8 @@ import { needsIntakeReview } from "@/lib/intake/review";
 import { loadIntakeTicketDetails } from "@/lib/intake/team-data";
 import { ReadOnlyTicket } from "@/components/backlog/ticket-modal";
 import { TicketForm } from "@/components/backlog/ticket-form";
-import { CommentForm } from "@/components/comments/comment-form";
-import { CommentList } from "@/components/comments/comment-list";
+import { CommentSection } from "@/components/comments/comment-section";
 import { cardClass } from "@/components/ui/styles";
-import { mentionHandleFor } from "@/lib/comments/mentions";
 import { formatTimestamp, memberLabel } from "@/lib/format";
 import { canAdmin, canComment, canEditTickets } from "@/lib/rbac";
 import { listWorkspaceSprintGroups } from "@/lib/sprint-groups/data";
@@ -63,7 +61,7 @@ async function Ticket({
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listWorkspaceSprintGroups(workspace.id),
-    listTicketComments(ticket.id),
+    listTicketComments(ticket.id, user.id),
     loadIntakeTicketDetails(ticket.id),
   ]);
   const tags = tagResult.tags;
@@ -79,10 +77,6 @@ async function Ticket({
     mime_type: file.mime_type,
     url: file.mime_type.startsWith("image/") ? `/api/ticket-images/${file.id}` : file.url,
   }));
-
-  const mentionChoices = members
-    .filter((m) => m.user_id !== user.id)
-    .map((m) => ({ handle: mentionHandleFor(m, members), label: memberLabel(m) }));
 
   const supplemental = (
     <>
@@ -132,30 +126,16 @@ async function Ticket({
         </section>
       ) : null}
       <section className={cardClass} aria-labelledby="comments-heading">
-        <h2 id="comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-          Comments ({comments.length})
-        </h2>
-        <CommentList
+        <CommentSection
+          headingId="comments-heading"
           workspaceSlug={workspace.slug}
+          ticketId={ticket.id}
           comments={comments}
           members={members}
           currentUserId={user.id}
           isAdmin={canAdmin(workspace.role)}
-          canDelete={canPost}
+          canPost={canPost}
         />
-        {canPost ? (
-          <div className="mt-5 border-t border-[var(--border)] pt-4">
-            <CommentForm
-              workspaceSlug={workspace.slug}
-              ticketId={ticket.id}
-              mentionChoices={mentionChoices}
-            />
-          </div>
-        ) : (
-          <p className="mt-4 text-sm text-[var(--muted)]">
-            This workspace is archived, so comments are read-only.
-          </p>
-        )}
       </section>
     </>
   );

@@ -232,12 +232,24 @@ export type BacklogTicket = {
   submitter_email?: string | null;
 };
 
+export type CommentReaction = {
+  emoji: string;
+  count: number;
+  /** True when the signed-in person already used this emoji on the comment. */
+  reacted: boolean;
+  /** Display names of the people who used this emoji, in the order they reacted. */
+  names: string[];
+};
+
 export type CommentRow = {
   id: string;
   author_id: string;
   author_label: string;
   body: string;
   created_at: string;
+  edited_at: string | null;
+  parent_id: string | null;
+  reactions: CommentReaction[];
 };
 
 export type StageRow = {

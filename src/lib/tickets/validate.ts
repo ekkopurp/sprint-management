@@ -7,6 +7,7 @@ import {
   isUuid,
 } from "@/lib/tickets/options";
 import { parseSprintGroupIds } from "@/lib/sprint-groups/rules";
+import { htmlToPlainText, looksLikeHtml, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
 import { descriptionTextLength } from "@/lib/tickets/description-images";
 import { parseTicketTags, type NewTagInput } from "@/lib/tickets/tags";
 
@@ -15,7 +16,6 @@ export const TITLE_MAX = 200;
 export const DESCRIPTION_MAX = 100_000;
 /** Stored HTML, including image addresses, after pasted images have been saved. */
 export const DESCRIPTION_STORED_MAX = 200_000;
-export const COMMENT_MAX = 5000;
 
 export type TicketInput = {
   title: string;
@@ -147,12 +147,19 @@ export function parseTicketInput(
   };
 }
 
-/** Comment text: trimmed, 1..COMMENT_MAX characters. */
+/**
+ * A comment must say something or include an image.
+ * Formatting and images are allowed; there is no short character cap.
+ */
 export function validateCommentBody(raw: string): string | null {
-  const body = raw.trim();
+  const trimmed = raw.trim();
+  if (!trimmed) return "Write something before posting.";
+  const body = looksLikeHtml(trimmed) ? sanitizeIntakeHtml(trimmed) : trimmed;
   if (!body) return "Write something before posting.";
-  if (body.length > COMMENT_MAX) {
-    return `Comments can be at most ${COMMENT_MAX} characters.`;
+  const visible = looksLikeHtml(body) ? htmlToPlainText(body) : body.trim();
+  if (!visible && !/<img\b/i.test(body)) return "Write something before posting.";
+  if (body.length > DESCRIPTION_STORED_MAX) {
+    return "That comment is too large to save. Try a shorter note or fewer images.";
   }
   return null;
 }

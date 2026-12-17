@@ -306,6 +306,8 @@ export interface Database {
           created_at: string;
           updated_at: string;
           deleted_at: string | null;
+          parent_id: string | null;
+          edited_at: string | null;
         };
         Insert: {
           id?: string;
@@ -316,8 +318,25 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
           deleted_at?: string | null;
+          parent_id?: string | null;
+          edited_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["comments"]["Insert"]>;
+      };
+      comment_reactions: {
+        Row: {
+          comment_id: string;
+          user_id: string;
+          emoji: string;
+          created_at: string;
+        };
+        Insert: {
+          comment_id: string;
+          user_id: string;
+          emoji: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["comment_reactions"]["Insert"]>;
       };
       comment_mentions: {
         Row: { comment_id: string; mentioned_user_id: string };
