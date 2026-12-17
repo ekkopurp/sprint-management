@@ -1,19 +1,17 @@
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { WorkspaceSwitcher } from "@/components/workspace/workspace-switcher";
 import {
   currentUserCanCreateWorkspace,
+  getCurrentProfile,
+  getCurrentUser,
   isCurrentUserSuperAdmin,
   listMyWorkspaces,
 } from "@/lib/workspaces/data";
 
 async function HeaderSwitcher() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) return null;
   const [workspaces, canCreateWorkspace] = await Promise.all([
     listMyWorkspaces(user.id),
@@ -28,15 +26,10 @@ async function HeaderSwitcher() {
 }
 
 async function UserMenu() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const profile = await getCurrentProfile();
+  if (!profile) return null;
 
-  const label =
-    (user?.user_metadata?.display_name as string | undefined) ||
-    user?.email ||
-    "Signed in";
+  const label = profile.display_name || profile.email || "Signed in";
 
   return (
     <div className="flex items-center gap-3">
@@ -46,6 +39,7 @@ async function UserMenu() {
       {(await isCurrentUserSuperAdmin()) ? (
         <Link
           href="/admin/users"
+          prefetch
           className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
         >
           Manage Users
@@ -53,6 +47,7 @@ async function UserMenu() {
       ) : null}
       <Link
         href="/account"
+        prefetch
         className="text-sm text-[var(--muted)] hover:text-[var(--ink)] hover:underline"
       >
         Account
@@ -69,6 +64,7 @@ export function AppHeader() {
         <div className="flex items-center gap-4">
           <Link
             href="/home"
+            prefetch
             className="text-sm font-semibold tracking-tight text-[var(--ink)]"
           >
             Sprint Management

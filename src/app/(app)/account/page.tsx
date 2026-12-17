@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ProfilePhotoForm } from "@/components/profile/profile-photo-form";
 import { PageLoading } from "@/components/ui/page-loading";
 import { cardClass } from "@/components/ui/styles";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/workspaces/data";
 
 export default function AccountPage() {
   return (
@@ -14,21 +14,12 @@ export default function AccountPage() {
 }
 
 async function Account() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const profile = await getCurrentProfile();
+  if (!profile) redirect("/login");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("email, display_name, avatar_url")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const email = profile?.email ?? user.email ?? "";
-  const displayName = profile?.display_name ?? null;
-  const avatarUrl = profile?.avatar_url ?? null;
+  const email = profile.email;
+  const displayName = profile.display_name;
+  const avatarUrl = profile.avatar_url;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-6">
@@ -44,7 +35,7 @@ async function Account() {
           Profile photo
         </h2>
         <ProfilePhotoForm
-          userId={user.id}
+          userId={profile.id}
           email={email}
           displayName={displayName}
           avatarUrl={avatarUrl}

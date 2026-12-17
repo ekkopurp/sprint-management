@@ -15,9 +15,9 @@ import {
   type OverviewTicket,
 } from "@/lib/overview/dashboard";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/workspaces/data";
 import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
 import { memberLabel } from "@/lib/format";
-import type { StageRow } from "@/types/app";
 
 const TICKET_LIMIT = 1000;
 
@@ -31,24 +31,34 @@ export type OverviewDashboard = {
 export async function loadOverviewDashboard(
   workspaceId: string,
   userId: string,
-  stages: readonly StageRow[],
 ): Promise<OverviewDashboard> {
   const supabase = await createClient();
-  const doneStageIds = new Set(stages.filter((stage) => stage.is_done).map((stage) => stage.id));
+  const commentsPromise = loadOpenComments(workspaceId, userId);
 
-  const [{ data: profile }, { data: ticketRows }, { data: epicRows }] = await Promise.all([
-    supabase.from("profiles").select("display_name, email").eq("id", userId).maybeSingle(),
-    supabase
-      .from("tickets")
-      .select("id, number, title, points, stage_id, epic_id, assignee_id, archived_at")
-      .eq("workspace_id", workspaceId)
-      .is("archived_at", null)
-      .limit(TICKET_LIMIT),
-    supabase
-      .from("epics")
-      .select("id, title, color, archived_at")
-      .eq("workspace_id", workspaceId),
-  ]);
+  const [{ data: stageRows }, { data: ticketRows }, { data: epicRows }, profile] =
+    await Promise.all([
+      supabase
+        .from("kanban_stages")
+        .select("id, is_done")
+        .eq("workspace_id", workspaceId),
+      supabase
+        .from("tickets")
+        .select("id, number, title, points, stage_id, epic_id, assignee_id, archived_at")
+        .eq("workspace_id", workspaceId)
+        .is("archived_at", null)
+        .limit(TICKET_LIMIT),
+      supabase
+        .from("epics")
+        .select("id, title, color, archived_at")
+        .eq("workspace_id", workspaceId),
+      getCurrentProfile(),
+    ]);
+
+  const doneStageIds = new Set(
+    ((stageRows ?? []) as { id: string; is_done: boolean }[])
+      .filter((stage) => stage.is_done)
+      .map((stage) => stage.id),
+  );
 
   const rawTickets = (ticketRows ?? []) as {
     id: string;
@@ -61,10 +71,13 @@ export async function loadOverviewDashboard(
     archived_at: string | null;
   }[];
 
-  const { byTicketId } = await loadAssigneeIdsByTicket(
-    supabase,
-    rawTickets.map((ticket) => ticket.id),
-  );
+  const [{ byTicketId }, comments] = await Promise.all([
+    loadAssigneeIdsByTicket(
+      supabase,
+      rawTickets.map((ticket) => ticket.id),
+    ),
+    commentsPromise,
+  ]);
 
   const tickets: OverviewTicket[] = rawTickets.map((ticket) => {
     const assigneeIds = byTicketId.get(ticket.id) ?? [];
@@ -83,16 +96,11 @@ export async function loadOverviewDashboard(
     };
   });
 
-  const comments = await loadOpenComments(workspaceId, userId);
-
   return {
     assigned: summarizeAssignedTickets(tickets, userId, doneStageIds),
     epics: summarizeMyEpics(tickets, (epicRows ?? []) as OverviewEpic[], userId, doneStageIds),
     comments,
-    displayName:
-      (profile?.display_name as string | null) ||
-      (profile?.email as string | undefined) ||
-      "there",
+    displayName: profile?.display_name || profile?.email || "there",
   };
 }
 

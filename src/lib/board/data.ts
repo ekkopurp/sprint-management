@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { loadSprintGroupIdsByTicket } from "@/lib/sprint-groups/data";
 import { loadAssigneeIdsByTicket } from "@/lib/tickets/assignees";
@@ -19,7 +20,7 @@ const BOARD_COLUMNS =
 const BOARD_COLUMNS_WITH_INTAKE = `${BOARD_COLUMNS}, source, reviewed_at`;
 
 /** Every non-archived sprint: active first, then planned, then completed (newest first). */
-export async function listSprintRecords(workspaceId: string): Promise<SprintRecord[]> {
+export const listSprintRecords = cache(async function listSprintRecords(workspaceId: string): Promise<SprintRecord[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("sprints")
@@ -29,7 +30,7 @@ export async function listSprintRecords(workspaceId: string): Promise<SprintReco
     .order("created_at", { ascending: false });
   const rank = { active: 0, planned: 1, completed: 2 } as const;
   return ((data ?? []) as SprintRecord[]).sort((a, b) => rank[a.status] - rank[b.status]);
-}
+});
 
 export async function getSprintRecord(
   workspaceId: string,
@@ -46,52 +47,105 @@ export async function getSprintRecord(
   return (data as SprintRecord | null) ?? null;
 }
 
-/** Open (not archived) tickets of one sprint in board order: position, then ticket number. */
-export async function listBoardTickets(
+type BoardTicketBase = Omit<BoardTicket, "assignee_ids" | "sprint_group_ids">;
+
+async function selectOpenSprintTickets(
+  supabase: Awaited<ReturnType<typeof createClient>>,
   workspaceId: string,
-  sprintId: string,
-): Promise<{ tickets: BoardTicket[]; truncated: boolean; assigneesUnavailable: boolean }> {
-  const supabase = await createClient();
+  sprintIds: readonly string[],
+): Promise<{ rows: BoardTicketBase[]; failed: boolean }> {
+  if (sprintIds.length === 0) return { rows: [], failed: false };
+  const limit = (BOARD_TICKET_LIMIT + 1) * sprintIds.length;
   const primary = await supabase
     .from("tickets")
     .select(BOARD_COLUMNS_WITH_INTAKE)
     .eq("workspace_id", workspaceId)
-    .eq("sprint_id", sprintId)
+    .in("sprint_id", [...sprintIds])
     .is("archived_at", null)
     .order("position", { ascending: true })
     .order("number", { ascending: true })
-    .limit(BOARD_TICKET_LIMIT + 1);
-  const data = primary.error
-    ? (
-        await supabase
-          .from("tickets")
-          .select(BOARD_COLUMNS)
-          .eq("workspace_id", workspaceId)
-          .eq("sprint_id", sprintId)
-          .is("archived_at", null)
-          .order("position", { ascending: true })
-          .order("number", { ascending: true })
-          .limit(BOARD_TICKET_LIMIT + 1)
-      ).data
-    : primary.data;
-  const rows = ((data ?? []) as Omit<BoardTicket, "assignee_ids" | "sprint_group_ids">[]).slice(
-    0,
-    BOARD_TICKET_LIMIT,
-  );
-  const ids = rows.map((r) => r.id);
+    .limit(limit);
+  if (!primary.error) return { rows: (primary.data ?? []) as BoardTicketBase[], failed: false };
+  const fallback = await supabase
+    .from("tickets")
+    .select(BOARD_COLUMNS)
+    .eq("workspace_id", workspaceId)
+    .in("sprint_id", [...sprintIds])
+    .is("archived_at", null)
+    .order("position", { ascending: true })
+    .order("number", { ascending: true })
+    .limit(limit);
+  if (fallback.error) return { rows: [], failed: true };
+  return { rows: (fallback.data ?? []) as BoardTicketBase[], failed: false };
+}
+
+export type SprintTicketGroup = {
+  tickets: BoardTicket[];
+  truncated: boolean;
+  assigneesUnavailable: boolean;
+};
+
+/**
+ * Open tickets for several sprints in one query, grouped in the same order as `sprintIds`.
+ * Within a sprint, order stays position then ticket number.
+ */
+export async function listBoardTicketsForSprints(
+  workspaceId: string,
+  sprintIds: readonly string[],
+): Promise<SprintTicketGroup[]> {
+  const supabase = await createClient();
+  const { rows, failed } = await selectOpenSprintTickets(supabase, workspaceId, sprintIds);
+  const bySprint = new Map<string, BoardTicketBase[]>();
+  for (const id of sprintIds) bySprint.set(id, []);
+  for (const row of rows) {
+    if (!row.sprint_id) continue;
+    const bucket = bySprint.get(row.sprint_id);
+    if (bucket) bucket.push(row);
+  }
+
+  const kept: BoardTicketBase[] = [];
+  const truncated = new Map<string, boolean>();
+  for (const id of sprintIds) {
+    const bucket = bySprint.get(id) ?? [];
+    truncated.set(id, bucket.length > BOARD_TICKET_LIMIT);
+    kept.push(...bucket.slice(0, BOARD_TICKET_LIMIT));
+  }
+
+  const ids = kept.map((row) => row.id);
   const [{ byTicketId, unavailable }, groups] = await Promise.all([
     loadAssigneeIdsByTicket(supabase, ids),
     loadSprintGroupIdsByTicket(supabase, ids),
   ]);
-  return {
-    tickets: rows.map((row) => ({
-      ...row,
-      assignee_ids: byTicketId.get(row.id) ?? [],
-      sprint_group_ids: groups.byTicketId.get(row.id) ?? [],
-    })),
-    truncated: (data ?? []).length > BOARD_TICKET_LIMIT,
-    assigneesUnavailable: unavailable,
-  };
+  const decorated = new Map(
+    kept.map((row) => [
+      row.id,
+      {
+        ...row,
+        assignee_ids: byTicketId.get(row.id) ?? [],
+        sprint_group_ids: groups.byTicketId.get(row.id) ?? [],
+      },
+    ]),
+  );
+
+  return sprintIds.map((id) => ({
+    tickets: (bySprint.get(id) ?? [])
+      .slice(0, BOARD_TICKET_LIMIT)
+      .flatMap((row) => {
+        const ticket = decorated.get(row.id);
+        return ticket ? [ticket] : [];
+      }),
+    truncated: truncated.get(id) ?? false,
+    assigneesUnavailable: failed || unavailable,
+  }));
+}
+
+/** Open (not archived) tickets of one sprint in board order: position, then ticket number. */
+export async function listBoardTickets(
+  workspaceId: string,
+  sprintId: string,
+): Promise<SprintTicketGroup> {
+  const [group] = await listBoardTicketsForSprints(workspaceId, [sprintId]);
+  return group ?? { tickets: [], truncated: false, assigneesUnavailable: false };
 }
 
 /** Open tickets that are not in any sprint, newest first: what can be pulled onto a board. */

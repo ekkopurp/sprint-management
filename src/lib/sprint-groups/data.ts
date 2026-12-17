@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isSprintGroupsUnavailableError } from "@/lib/sprint-groups/rules";
 import type { SprintGroupOption } from "@/types/app";
@@ -30,7 +31,7 @@ export function sortSprintGroups(groups: readonly SprintGroupOption[]): SprintGr
   });
 }
 
-export async function listWorkspaceSprintGroups(
+export const listWorkspaceSprintGroups = cache(async function listWorkspaceSprintGroups(
   workspaceId: string,
 ): Promise<SprintGroupListResult> {
   const supabase = await createClient();
@@ -45,7 +46,7 @@ export async function listWorkspaceSprintGroups(
     groups: sortSprintGroups(((data ?? []) as GroupRow[]).map(toOption)),
     unavailable: false,
   };
-}
+});
 
 type LinkRow = { ticket_id: string; sprint_group_id: string };
 

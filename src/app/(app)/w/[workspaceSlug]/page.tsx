@@ -7,11 +7,7 @@ import { OpenCommentsCard } from "@/components/overview/open-comments-card";
 import { PageLoading } from "@/components/ui/page-loading";
 import { ROLE_LABELS, canAdmin } from "@/lib/rbac";
 import { loadOverviewDashboard } from "@/lib/overview/data";
-import {
-  getCurrentUser,
-  getWorkspaceAccess,
-  listWorkspaceStages,
-} from "@/lib/workspaces/data";
+import { getCurrentUser, getWorkspaceAccess } from "@/lib/workspaces/data";
 
 export default function WorkspaceOverviewPage({
   params,
@@ -36,8 +32,7 @@ async function Overview({
     getCurrentUser(),
   ]);
   if (!workspace || !user) notFound();
-  const stages = await listWorkspaceStages(workspace.id);
-  const dashboard = await loadOverviewDashboard(workspace.id, user.id, stages);
+  const dashboard = await loadOverviewDashboard(workspace.id, user.id);
 
   return (
     <main className="flex flex-col gap-6">

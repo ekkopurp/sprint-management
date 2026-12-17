@@ -1,12 +1,22 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { PageLoading } from "@/components/ui/page-loading";
 import { isCurrentUserSuperAdmin } from "@/lib/workspaces/data";
 
-export default async function AdminLayout({
+export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  return (
+    <Suspense fallback={<PageLoading label="Loading admin…" />}>
+      <AdminGate>{children}</AdminGate>
+    </Suspense>
+  );
+}
+
+async function AdminGate({ children }: { children: React.ReactNode }) {
   if (!(await isCurrentUserSuperAdmin())) notFound();
 
   return (

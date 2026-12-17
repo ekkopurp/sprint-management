@@ -59,13 +59,20 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Verify the JWT locally when the project uses asymmetric signing keys.
+  // getUser() would call the Auth server on every click, prefetch, and action.
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  let signedIn = Boolean(!claimsError && claimsData?.claims?.sub);
+  if (claimsError) {
+    const {
+      data: { user: verified },
+    } = await supabase.auth.getUser();
+    signedIn = Boolean(verified);
+  }
 
   const { pathname } = request.nextUrl;
 
-  if (!user && isProtectedPath(pathname)) {
+  if (!signedIn && isProtectedPath(pathname)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("next", pathname);
@@ -74,7 +81,7 @@ export async function updateSession(request: NextRequest) {
 
   // Recovery links land here only after the callback creates a session.
   // Keep this off AUTH_PATHS so a signed-in person can choose a new password.
-  if (!user && pathname === "/reset-password") {
+  if (!signedIn && pathname === "/reset-password") {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/forgot-password";
     redirectUrl.search = "";
@@ -83,7 +90,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    user &&
+    signedIn &&
     isAuthPath(pathname) &&
     pathname !== "/auth/callback" &&
     !pathname.startsWith("/auth/callback/")

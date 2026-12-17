@@ -1,14 +1,12 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/session";
 import { canComment, canEditTickets, canManageMembers } from "@/lib/rbac";
 import { getWorkspaceAccess } from "@/lib/workspaces/data";
 
 /** Every Server Action must re-check the session: actions are reachable by direct POST. */
 export async function requireUser() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
   if (!user) redirect("/login");
   return { supabase, user };
 }

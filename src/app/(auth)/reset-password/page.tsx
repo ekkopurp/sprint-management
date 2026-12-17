@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 import { PageLoading } from "@/components/ui/page-loading";
 import { safeNextPath } from "@/lib/safe-redirect";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/session";
 
 export default function ResetPasswordPage({
   searchParams,
@@ -27,10 +27,7 @@ async function ResetPasswordFromParams({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/forgot-password?error=link");
