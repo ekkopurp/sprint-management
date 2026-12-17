@@ -29,6 +29,25 @@ type SimilarTicket = {
   sprintName: string | null;
 };
 
+type SprintColumn = { id: string; name: string; tickets: SimilarTicket[] };
+
+type ConfirmationBacklog = { unassigned: SimilarTicket[]; sprints: SprintColumn[] };
+
+const emptyBacklog: ConfirmationBacklog = { unassigned: [], sprints: [] };
+
+function withRequestCount(
+  board: ConfirmationBacklog,
+  ticketId: string,
+  requestCount: number,
+): ConfirmationBacklog {
+  const mapTickets = (tickets: SimilarTicket[]) =>
+    tickets.map((ticket) => (ticket.id === ticketId ? { ...ticket, requestCount } : ticket));
+  return {
+    unassigned: mapTickets(board.unassigned),
+    sprints: board.sprints.map((sprint) => ({ ...sprint, tickets: mapTickets(sprint.tickets) })),
+  };
+}
+
 const labelClass = "text-sm font-medium text-[var(--ink)]";
 
 function fieldError(errors: IntakeFieldErrors, key: keyof IntakeFieldErrors) {
@@ -113,6 +132,8 @@ export function IntakeForm() {
   const [addendum, setAddendum] = useState("");
   const [modalMessage, setModalMessage] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ number: number; title: string } | null>(null);
+  const [backlogBoard, setBacklogBoard] = useState<ConfirmationBacklog>(emptyBacklog);
+  const [backlogNote, setBacklogNote] = useState("Loading the backlog.");
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +233,44 @@ export function IntakeForm() {
       window.clearTimeout(handle);
     };
   }, [workspaceId, title, description, epicId]);
+
+  useEffect(() => {
+    if (!confirmation || !workspaceId) return;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      setBacklogNote("Loading the backlog.");
+    }, 0);
+    fetch(`/api/intake/backlog?workspaceId=${encodeURIComponent(workspaceId)}`)
+      .then(async (response) => {
+        const body = (await response.json()) as {
+          unassigned?: SimilarTicket[];
+          sprints?: SprintColumn[];
+          error?: string;
+        };
+        if (!response.ok) throw new Error(body.error || "The backlog could not be loaded.");
+        if (cancelled) return;
+        const board = {
+          unassigned: body.unassigned ?? [],
+          sprints: body.sprints ?? [],
+        };
+        setBacklogBoard(board);
+        const sprintCount = board.sprints.reduce((sum, sprint) => sum + sprint.tickets.length, 0);
+        setBacklogNote(
+          board.unassigned.length || sprintCount
+            ? "The left list is the unassigned backlog. The right list is each upcoming sprint. Add a note or upvote an unassigned ticket."
+            : "This workspace has no unassigned or sprint backlog tickets yet.",
+        );
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setBacklogBoard(emptyBacklog);
+        setBacklogNote(error instanceof Error ? error.message : "The backlog could not be loaded.");
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [confirmation, workspaceId]);
 
   const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
   const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
@@ -330,7 +389,9 @@ export function IntakeForm() {
       setModalMessage(body.error || "The addendum could not be saved.");
       return;
     }
-    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    const requestCount = body.requestCount ?? preview.requestCount;
+    setPreview({ ...preview, requestCount });
+    setBacklogBoard((current) => withRequestCount(current, preview.id, requestCount));
     setAddendum("");
     setModalMessage("Your context was added to this ticket. You will get status emails.");
   }
@@ -352,7 +413,9 @@ export function IntakeForm() {
       setModalMessage(body.error || "The upvote could not be saved.");
       return;
     }
-    setPreview({ ...preview, requestCount: body.requestCount ?? preview.requestCount });
+    const requestCount = body.requestCount ?? preview.requestCount;
+    setPreview({ ...preview, requestCount });
+    setBacklogBoard((current) => withRequestCount(current, preview.id, requestCount));
     setModalMessage(
       body.alreadyUpvoted
         ? "You already upvoted this ticket. You are still subscribed to status emails."
@@ -360,19 +423,101 @@ export function IntakeForm() {
     );
   }
 
+  function openBacklogTicket(next: SimilarTicket) {
+    setPreview(next);
+    setModalMessage(null);
+    setAddendum("");
+  }
+
   if (confirmation) {
     return (
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
-        <p className="text-sm text-[var(--ink)]">
-          Ticket #{confirmation.number}: {confirmation.title}
-        </p>
-        <p className="text-sm text-[var(--muted)]">
-          We will email you when this ticket moves into an active sprint and when it is done.
-        </p>
+      <>
+      <main className="mx-auto flex h-dvh w-full max-w-[90rem] flex-col gap-4 overflow-hidden px-6 py-6">
+        <div className="shrink-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink)]">Request received</h1>
+          <p className="mt-2 text-sm text-[var(--ink)]">
+            Ticket #{confirmation.number}: {confirmation.title}
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            We will email you when this ticket moves into an active sprint and when it is done.
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{backlogNote}</p>
+        </div>
+        <div
+          className="grid min-h-0 flex-1 overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-sm md:grid-cols-2"
+          data-testid="confirmation-backlog-split"
+        >
+          <section
+            aria-labelledby="confirmation-unassigned-heading"
+            className="flex min-h-0 flex-col border-b border-[var(--border)] md:border-b-0 md:border-r"
+          >
+            <header className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <h2 id="confirmation-unassigned-heading" className="text-base font-semibold text-[var(--ink)]">
+                Unassigned backlog{" "}
+                <span className="font-normal text-[var(--muted)]">({backlogBoard.unassigned.length})</span>
+              </h2>
+            </header>
+            <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+              {backlogBoard.unassigned.map((ticket) => (
+                <li key={ticket.id}>
+                  <SimilarTicketButton ticket={ticket} onOpen={openBacklogTicket} />
+                </li>
+              ))}
+              {backlogBoard.unassigned.length === 0 ? (
+                <li className="px-1 py-8 text-center text-sm text-[var(--muted)]">
+                  No unassigned backlog tickets.
+                </li>
+              ) : null}
+            </ul>
+          </section>
+          <section
+            aria-labelledby="confirmation-sprints-heading"
+            className="flex min-h-0 flex-col bg-[var(--surface)]"
+          >
+            <header className="shrink-0 border-b border-[var(--border)] px-4 py-3">
+              <h2 id="confirmation-sprints-heading" className="text-base font-semibold text-[var(--ink)]">
+                Sprint backlog
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">Newest sprint at the top.</p>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+              {backlogBoard.sprints.length === 0 ? (
+                <p className="rounded-md border border-dashed border-[var(--border)] bg-white px-3 py-8 text-center text-sm text-[var(--muted)]">
+                  No upcoming sprints yet.
+                </p>
+              ) : (
+                backlogBoard.sprints.map((sprint) => (
+                  <article
+                    key={sprint.id}
+                    className="shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-white"
+                  >
+                    <header className="bg-[var(--surface-2)] px-3 py-2">
+                      <h3 className="text-sm font-semibold text-[var(--ink)]">
+                        {sprint.name}{" "}
+                        <span className="font-normal text-[var(--muted)]">({sprint.tickets.length})</span>
+                      </h3>
+                    </header>
+                    <ul className="flex flex-col gap-2 p-2">
+                      {sprint.tickets.map((ticket) => (
+                        <li key={ticket.id}>
+                          <SimilarTicketButton ticket={ticket} onOpen={openBacklogTicket} />
+                        </li>
+                      ))}
+                      {sprint.tickets.length === 0 ? (
+                        <li className="px-1 py-4 text-center text-xs text-[var(--muted)]">
+                          No tickets in this sprint.
+                        </li>
+                      ) : null}
+                    </ul>
+                  </article>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
         <button
           type="button"
-          className={primaryButtonClass}
+          className={`${primaryButtonClass} shrink-0`}
           onClick={() => {
             setConfirmation(null);
             setTitle("");
@@ -386,6 +531,8 @@ export function IntakeForm() {
           Submit another request
         </button>
       </main>
+      {ticketPreview()}
+      </>
     );
   }
 
@@ -708,7 +855,13 @@ export function IntakeForm() {
         </aside>
       </div>
 
-      {preview ? (
+      {ticketPreview()}
+    </main>
+  );
+
+  function ticketPreview() {
+    if (!preview) return null;
+    return (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" role="presentation">
           <div
             role="dialog"
@@ -778,7 +931,6 @@ export function IntakeForm() {
             )}
           </div>
         </div>
-      ) : null}
-    </main>
-  );
+    );
+  }
 }

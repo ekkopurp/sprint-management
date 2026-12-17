@@ -79,6 +79,132 @@ export async function listIntakeEpics(
   };
 }
 
+type BacklogListRow = {
+  id: string;
+  number: number;
+  title: string;
+  description: string | null;
+  ticket_type: string;
+  request_count: number | null;
+  assignee_id: string | null;
+  sprint_id: string | null;
+};
+
+function toBacklogTicket(
+  row: BacklogListRow,
+  place: "unassigned_backlog" | "sprint_backlog",
+  sprintName: string | null,
+): SimilarTicketResult {
+  return {
+    id: row.id,
+    number: row.number,
+    title: row.title,
+    ticketType: row.ticket_type,
+    description: sanitizeIntakeHtml(row.description ?? ""),
+    requestCount: Number(row.request_count ?? 0),
+    place,
+    sprintName,
+  };
+}
+
+export type ConfirmationSprintColumn = {
+  id: string;
+  name: string;
+  tickets: SimilarTicketResult[];
+};
+
+export async function listConfirmationBacklog(
+  workspaceId: string,
+): Promise<
+  | { ok: true; unassigned: SimilarTicketResult[]; sprints: ConfirmationSprintColumn[] }
+  | { ok: false; error: string; status: number }
+> {
+  if (!isUuid(workspaceId)) return { ok: false, error: "Choose a workspace.", status: 400 };
+  const admin = createAdminClient();
+  const { data: workspace } = await admin
+    .from("workspaces")
+    .select("id")
+    .eq("id", workspaceId)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (!workspace) return { ok: false, error: "That workspace was not found.", status: 404 };
+
+  const { data: sprintData, error: sprintError } = await admin
+    .from("sprints")
+    .select("id, name, status, created_at")
+    .eq("workspace_id", workspaceId)
+    .eq("status", "planned")
+    .order("created_at", { ascending: false });
+  if (sprintError) {
+    return {
+      ok: false,
+      error: missingSchema(sprintError.message) ? MIGRATION_HINT : "The backlog could not be loaded.",
+      status: 500,
+    };
+  }
+  const plannedSprints = (sprintData ?? []) as Array<{
+    id: string;
+    name: string;
+    status: string;
+    created_at: string;
+  }>;
+  const sprintNameById = new Map(plannedSprints.map((sprint) => [sprint.id, sprint.name]));
+  const plannedIds = plannedSprints.map((sprint) => sprint.id);
+
+  const unassignedQuery = admin
+    .from("tickets")
+    .select("id, number, title, description, ticket_type, request_count, assignee_id, sprint_id")
+    .eq("workspace_id", workspaceId)
+    .is("archived_at", null)
+    .is("sprint_id", null)
+    .order("number", { ascending: false })
+    .limit(200);
+  const sprintQuery = plannedIds.length
+    ? admin
+        .from("tickets")
+        .select("id, number, title, description, ticket_type, request_count, assignee_id, sprint_id")
+        .eq("workspace_id", workspaceId)
+        .is("archived_at", null)
+        .in("sprint_id", plannedIds)
+        .order("number", { ascending: false })
+        .limit(200)
+    : Promise.resolve({ data: [] as BacklogListRow[], error: null });
+
+  const [unassignedResult, sprintResult] = await Promise.all([unassignedQuery, sprintQuery]);
+  const queryError = unassignedResult.error ?? sprintResult.error;
+  if (queryError) {
+    return {
+      ok: false,
+      error: missingSchema(queryError.message) ? MIGRATION_HINT : "The backlog could not be loaded.",
+      status: 500,
+    };
+  }
+
+  const openRows = (unassignedResult.data ?? []) as BacklogListRow[];
+  const unassignedIds = await unassignedTicketIds(
+    admin,
+    openRows.map((row) => row.id),
+  );
+  const unassigned = openRows
+    .filter((row) => !row.assignee_id && unassignedIds.has(row.id))
+    .map((row) => toBacklogTicket(row, "unassigned_backlog", null));
+  const ticketsBySprint = new Map<string, SimilarTicketResult[]>();
+  for (const row of (sprintResult.data ?? []) as BacklogListRow[]) {
+    if (!row.sprint_id) continue;
+    const tickets = ticketsBySprint.get(row.sprint_id) ?? [];
+    tickets.push(
+      toBacklogTicket(row, "sprint_backlog", sprintNameById.get(row.sprint_id) ?? null),
+    );
+    ticketsBySprint.set(row.sprint_id, tickets);
+  }
+  const sprints = plannedSprints.map((sprint) => ({
+    id: sprint.id,
+    name: sprint.name,
+    tickets: ticketsBySprint.get(sprint.id) ?? [],
+  }));
+  return { ok: true, unassigned, sprints };
+}
+
 async function unassignedTicketIds(
   admin: ReturnType<typeof createAdminClient>,
   ticketIds: string[],
