@@ -158,7 +158,7 @@ export function TicketForm({
     (s) => s.status !== "completed" || s.id === ticket?.sprint_id,
   );
 
-  const columnClass = fillHeight ? "min-h-0 overflow-y-auto" : "";
+  const columnClass = fillHeight ? "h-full min-h-0 overflow-y-auto" : "";
   const namedAttachments = attachments.map((file) => ({
     ...file,
     file_name: nameOverrides[file.id] ?? file.file_name,
@@ -227,7 +227,7 @@ export function TicketForm({
         }
         startTransition(() => action(data));
       }}
-      className={`flex flex-col gap-4 ${fillHeight ? "min-h-0 overflow-y-auto pr-1" : ""}`}
+      className={`flex flex-col gap-4 ${fillHeight ? "min-h-full shrink-0" : ""}`}
     >
       <input type="hidden" name="workspace_slug" value={workspaceSlug} />
       {ticket ? <input type="hidden" name="ticket_id" value={ticket.id} /> : null}

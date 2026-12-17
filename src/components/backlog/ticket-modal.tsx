@@ -258,7 +258,7 @@ export function ReadOnlyTicket({
   const ticketTags = ticket.tag_ids
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is TagOption => Boolean(tag));
-  const columnClass = fillHeight ? "min-h-0 overflow-y-auto" : "";
+  const columnClass = fillHeight ? "h-full min-h-0 overflow-y-auto" : "";
   const imageNames: Record<string, string> = {};
   for (const file of attachments) {
     if (file.mime_type.startsWith("image/")) imageNames[file.id.toLowerCase()] = file.file_name;
@@ -272,7 +272,11 @@ export function ReadOnlyTicket({
       fillHeight={fillHeight}
       content={
       <div className={`flex flex-col gap-6 ${columnClass}`}>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <dl
+          className={`grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 ${
+            fillHeight ? "min-h-full shrink-0" : ""
+          }`}
+        >
           <div className="sm:col-span-2">
             <dt className="text-xs text-[var(--muted)]">Description</dt>
             <dd className="mt-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
