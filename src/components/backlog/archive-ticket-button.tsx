@@ -8,10 +8,12 @@ export function ArchiveTicketButton({
   workspaceSlug,
   ticketId,
   archived,
+  className = "",
 }: {
   workspaceSlug: string;
   ticketId: string;
   archived: boolean;
+  className?: string;
 }) {
   const [state, action, pending] = useActionState(
     archived ? restoreTicketAction : archiveTicketAction,
@@ -19,7 +21,7 @@ export function ArchiveTicketButton({
   );
 
   return (
-    <form action={action} className="flex flex-col gap-1">
+    <form action={action} className={`flex flex-col gap-1 ${className}`}>
       <input type="hidden" name="workspace_slug" value={workspaceSlug} />
       <input type="hidden" name="ticket_id" value={ticketId} />
       <button

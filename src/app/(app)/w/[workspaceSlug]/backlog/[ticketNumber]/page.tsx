@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
-import { MarkReviewedButton } from "@/components/backlog/mark-reviewed-button";
+import { TicketActionRow } from "@/components/backlog/mark-reviewed-button";
 import { NeedsReviewBadge } from "@/components/backlog/needs-review-badge";
 import { needsIntakeReview } from "@/lib/intake/review";
 import { loadIntakeTicketDetails } from "@/lib/intake/team-data";
@@ -174,18 +173,14 @@ async function Ticket({
           <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
             <span className="text-[var(--muted)]">#{ticket.number}</span> {ticket.title}
           </h1>
-          <div className="flex flex-wrap items-start gap-2">
-            {canEdit && needsIntakeReview(ticket) ? (
-              <MarkReviewedButton workspaceSlug={workspace.slug} ticketId={ticket.id} />
-            ) : null}
-            {canEdit ? (
-              <ArchiveTicketButton
-                workspaceSlug={workspace.slug}
-                ticketId={ticket.id}
-                archived={Boolean(ticket.archived_at)}
-              />
-            ) : null}
-          </div>
+          {canEdit ? (
+            <TicketActionRow
+              workspaceSlug={workspace.slug}
+              ticketId={ticket.id}
+              archived={Boolean(ticket.archived_at)}
+              showReview={needsIntakeReview(ticket)}
+            />
+          ) : null}
         </div>
         {needsIntakeReview(ticket) ? (
           <div className="mt-2 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
