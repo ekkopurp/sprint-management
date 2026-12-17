@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { RichTextEditor } from "@/components/intake/rich-text-editor";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { htmlToPlainText, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
-import type { RefineFinding } from "@/lib/intake/refine";
+import { liveDraftRecommendations } from "@/lib/intake/refine";
 import {
   isValidEmail,
   MAX_ATTACHMENTS,
@@ -121,7 +121,6 @@ export function IntakeForm() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [refining, setRefining] = useState(false);
-  const [findings, setFindings] = useState<RefineFinding[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [refinedHtml, setRefinedHtml] = useState<string | null>(null);
   const [similar, setSimilar] = useState<SimilarTicket[]>([]);
@@ -273,6 +272,10 @@ export function IntakeForm() {
   }, [confirmation, workspaceId]);
 
   const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
+  const recommendations = useMemo(
+    () => liveDraftRecommendations({ title, ticketType, description }),
+    [title, ticketType, description],
+  );
   const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
   const liveWarnings = [
     ...warnings.filter((warning) => !/attach/i.test(warning) || !attachmentWarning),
@@ -317,7 +320,6 @@ export function IntakeForm() {
       });
       const body = (await response.json()) as {
         error?: string;
-        findings?: RefineFinding[];
         warnings?: string[];
         refinedHtml?: string;
       };
@@ -325,7 +327,6 @@ export function IntakeForm() {
         setFormError(body.error || "The draft could not be refined.");
         return;
       }
-      setFindings(body.findings ?? []);
       setWarnings(body.warnings ?? []);
       setRefinedHtml(body.refinedHtml ?? "");
     } catch {
@@ -523,7 +524,6 @@ export function IntakeForm() {
             setTitle("");
             setDescription("");
             setFiles([]);
-            setFindings([]);
             setRefinedHtml(null);
             setWarnings([]);
           }}
@@ -537,7 +537,7 @@ export function IntakeForm() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8">
+    <main className="mx-auto flex w-full flex-col gap-4 px-4 py-8 lg:px-8">
       <div>
         <p className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--muted)]">
           Double the Donation
@@ -556,9 +556,9 @@ export function IntakeForm() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
         <form
-          className="flex flex-col gap-4 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -679,6 +679,22 @@ export function IntakeForm() {
             </div>
           </div>
 
+          {recommendations.length ? (
+            <section aria-labelledby="recommendations-heading" className="flex flex-col gap-2">
+              <h2 id="recommendations-heading" className="text-sm font-medium text-[var(--ink)]">
+                Recommendations
+              </h2>
+              {recommendations.map((message) => (
+                <p
+                  key={message}
+                  className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
+                >
+                  {message}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
           <div className="flex flex-col gap-1.5">
             <label htmlFor="description" className={labelClass}>
               Description of work
@@ -737,39 +753,23 @@ export function IntakeForm() {
             </button>
           </div>
 
-          {findings.length ? (
-            <section aria-labelledby="recommendations-heading" className="flex flex-col gap-2">
-              <h2 id="recommendations-heading" className="text-sm font-medium text-[var(--ink)]">
-                Recommendations
-              </h2>
-              {findings.map((finding) => (
-                <p
-                  key={`${finding.criterion}-${finding.message}`}
-                  className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
-                >
-                  {finding.message}
-                </p>
-              ))}
-            </section>
-          ) : null}
-
           {refinedHtml !== null ? (
             <section aria-labelledby="compare-heading" className="flex flex-col gap-3">
               <h2 id="compare-heading" className="text-sm font-medium text-[var(--ink)]">
                 Compare drafts
               </h2>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-md border border-[var(--border)] p-3">
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                <div className="min-w-0 rounded-md border border-[var(--border)] p-3">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Your draft</p>
                   <div
-                    className="text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                    className="break-words text-sm text-[var(--ink)] [&_a]:break-all [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
                     dangerouslySetInnerHTML={{ __html: sanitizeIntakeHtml(description) }}
                   />
                 </div>
-                <div className="rounded-md border border-[var(--border)] p-3">
+                <div className="min-w-0 rounded-md border border-[var(--border)] p-3">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">Refined draft</p>
                   <div
-                  className="text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+                  className="break-words text-sm text-[var(--ink)] [&_a]:break-all [&_h2]:mt-2 [&_h2]:text-sm [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
                   dangerouslySetInnerHTML={{ __html: sanitizeIntakeHtml(refinedHtml) }}
                   />
                 </div>
@@ -803,7 +803,7 @@ export function IntakeForm() {
           </button>
         </form>
 
-        <aside className="flex flex-col gap-5 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm" aria-labelledby="similar-heading">
+        <aside className="flex min-w-0 flex-col gap-5 rounded-lg border border-[var(--border)] bg-white p-5 shadow-sm" aria-labelledby="similar-heading">
           <section className="flex flex-col gap-3" aria-labelledby="similar-heading">
             <h2 id="similar-heading" className="text-base font-medium text-[var(--ink)]">
               Similar tickets
@@ -884,7 +884,7 @@ export function IntakeForm() {
               {preview.requestCount} {preview.requestCount === 1 ? "request" : "requests"}
             </p>
             <div
-              className="mt-3 text-sm text-[var(--ink)] [&_h2]:mt-2 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:font-medium [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+              className="mt-3 break-words text-sm text-[var(--ink)] [&_a]:break-all [&_h2]:mt-2 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:font-medium [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
               dangerouslySetInnerHTML={{
                 __html: preview.description
                   ? sanitizeIntakeHtml(preview.description)

@@ -20,6 +20,11 @@ describe("sanitizeIntakeHtml", () => {
     expect(html).not.toContain("javascript:");
   });
 
+  it("marks add-detail paragraphs so they can be shown in red", () => {
+    const html = sanitizeIntakeHtml("<h2>Problem</h2><p><strong>Add detail:</strong> Name what is wrong.</p>");
+    expect(html).toContain('<p class="text-red-700"><strong>Add detail:</strong> Name what is wrong.</p>');
+  });
+
   it("extracts plain text", () => {
     expect(htmlToPlainText("<h2>Title</h2><p>Body text</p>")).toContain("Body text");
   });
