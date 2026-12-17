@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateTicketDraft, rulesRefine } from "@/lib/intake/refine";
+import { evaluateTicketDraft, liveDraftRecommendations, rulesRefine } from "@/lib/intake/refine";
 
 describe("refinement criteria", () => {
   it("flags a thin story draft", () => {
@@ -38,6 +38,31 @@ describe("refinement criteria", () => {
     });
     expect(findings.map((finding) => finding.criterion)).not.toContain("user_story");
     expect(findings.map((finding) => finding.criterion)).not.toContain("business_value");
+  });
+
+  it("shows specific gaps before a draft is written and drops them as sections are filled", () => {
+    const empty = liveDraftRecommendations({
+      title: "",
+      ticketType: "story",
+      description: "",
+    });
+    expect(empty.some((item) => item.startsWith("User story:"))).toBe(true);
+    expect(empty.some((item) => item.startsWith("Business value:"))).toBe(true);
+    expect(empty.join(" ")).toMatch(/easier for people or clients/i);
+
+    const filled = liveDraftRecommendations({
+      title: "Payroll giving shortcode",
+      ticketType: "story",
+      description: [
+        "Goal State: Add a payroll giving shortcode.",
+        "Current State: Payroll giving has no shortcode.",
+        "Proposed Change: Create the shortcode and document it on the settings page. It calls the API.",
+        "Pros: This increases adoption and reduces implementation errors.",
+      ].join("\n"),
+    });
+    expect(filled.some((item) => item.startsWith("Business value:"))).toBe(false);
+    expect(filled.some((item) => item.startsWith("Problem:"))).toBe(false);
+    expect(filled.some((item) => item.startsWith("Intended resolution:"))).toBe(false);
   });
 
   it("asks for detail instead of pasting a thin title into sentences", () => {
@@ -100,14 +125,70 @@ describe("refinement criteria", () => {
     expect(html).not.toMatch(/complete the change for Payroll export/i);
   });
 
-  it("includes suggested wording when the ticket needs new on-screen copy", () => {
+  it("keeps requested button wording in the draft without a suggested-copy section", () => {
     const result = rulesRefine({
       title: "Checkout button label",
       ticketType: "story",
       description: 'The checkout button label is unclear. The button should say "Finish checkout".',
       attachmentCount: 0,
     });
-    expect(result.refinedHtml).toMatch(/<h2>Suggested copy<\/h2>[\s\S]*Finish checkout/);
+    expect(result.refinedHtml).toMatch(/Finish checkout/);
+    expect(result.refinedHtml).not.toMatch(/<h2>Suggested copy<\/h2>/);
+  });
+
+  it("reads goal, current state, proposed change, and pros as ticket sections", () => {
+    const result = rulesRefine({
+      title: "Payroll giving shortcode",
+      ticketType: "story",
+      description: [
+        "Goal State: Add a payroll giving shortcode to the donation plugin.",
+        "Current State:",
+        "Matching gifts have a shortcode. Payroll giving does not. Users paste a raw HTML block.",
+        "Proposed Change:",
+        "Create a payroll giving shortcode in the plugin.",
+        "Document it on the plugin settings page next to the other shortcodes.",
+        "The shortcode calls the payroll script with the client's API key.",
+        "Pros:",
+        "Reduces implementation errors from broken HTML pastes.",
+        "Increases adoption by making payroll giving easier to deploy.",
+        "Cons:",
+        "Requires a minor plugin version update.",
+      ].join("\n"),
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toMatch(/<h2>Summary<\/h2>[\s\S]*payroll giving shortcode/i);
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*Payroll giving does not/);
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*Create a payroll giving shortcode/);
+    expect(html).toMatch(/<h2>Business value<\/h2>[\s\S]*Increases adoption/);
+    expect(html).toMatch(/<h2>Business value<\/h2>[\s\S]*implementation errors/);
+    expect(html).toMatch(/<h2>Frontend<\/h2>[\s\S]*settings page/);
+    expect(html).toMatch(/<h2>Backend<\/h2>[\s\S]*API key/);
+    expect(html).toMatch(/<h2>Other details<\/h2>[\s\S]*minor plugin version/);
+    expect(html).not.toMatch(/<h2>Suggested copy<\/h2>/);
+    expect(html).not.toMatch(/Proposed Change Create/);
+  });
+
+  it("splits section labels that share one paragraph in the editor", () => {
+    const description =
+      "Goal State: Add a payroll giving shortcode to the donation plugin. Current State: Payroll giving has no shortcode. Users paste raw HTML. Proposed Change: Create the shortcode and document it on the settings page. Pros: This increases adoption and reduces implementation errors. Cons: Requires a minor plugin update.";
+    const html = rulesRefine({
+      title: "Payroll giving shortcode",
+      ticketType: "story",
+      description,
+      attachmentCount: 0,
+    }).refinedHtml;
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*no shortcode/);
+    expect(html).not.toMatch(/<h2>Summary<\/h2>[\s\S]*Current State:/);
+    expect(html).toMatch(/<h2>Business value<\/h2>[\s\S]*increases adoption/i);
+    expect(html).not.toMatch(/Proposed Change Create/);
+    const gaps = liveDraftRecommendations({
+      title: "Payroll giving shortcode",
+      ticketType: "story",
+      description,
+    });
+    expect(gaps.some((item) => item.startsWith("Problem:"))).toBe(false);
+    expect(gaps.some((item) => item.startsWith("Business value:"))).toBe(false);
   });
 
   it("keeps a comparison draft under the headings the writer used", () => {

@@ -23,7 +23,7 @@ export type RefineResult = {
 
 const USER_STORY_RE = /\bas an?\b[\s\S]{0,120}\bi want\b[\s\S]{0,160}\bso that\b/i;
 const BUSINESS_VALUE_RE =
-  /\b(revenue|cost|efficiency|save time|saves time|customer|conversion|retention|operational|business value|roi|reduce|increase|faster|manual)\b/i;
+  /\b(revenue|cost|efficienc(?:y|ies)|save time|saves time|customer|conversion|retention|operational|business value|roi|reduces?|increases?|faster|manual|adoption|easier|ease of use|deploy(?:ment)?|implementation errors?|support friction|no-code|usage)\b/i;
 const PROBLEM_RE = /\b(problem|issue|currently|unable|cannot|can't|fails|error|need|missing|broken)\b/i;
 const RESOLUTION_RE = /\b(should|will|fix|add|allow|enable|implement|resolve|solution|so that|expected)\b/i;
 const FRONTEND_RE = /\b(frontend|front-end|ui|screen|page|button|form|display)\b/i;
@@ -306,18 +306,6 @@ function frontendCopy(text: string, surfaces: string[]): string | undefined {
   return `On the ${place}, the ${control} should let ${pluralPeople(actorFrom(text))} ${action}`;
 }
 
-function quotedCopy(text: string): string[] {
-  return [...text.matchAll(/[“"]([^”"]{2,160})[”"]/g)]
-    .map((match) => match[1].trim())
-    .filter(Boolean);
-}
-
-function needsVisibleCopy(text: string): boolean {
-  return /\b(copy|wording|microcopy|placeholder|headline|error message|button text|empty state|should say|label(?:ed|led)?)\b/i.test(
-    text,
-  );
-}
-
 type DraftBlock = {
   label: string;
   paragraphs: string[];
@@ -325,10 +313,10 @@ type DraftBlock = {
   ordered: boolean;
 };
 
-type BlockRole = "problem" | "resolution" | "value" | "steps" | "backend" | "other";
+type BlockRole = "summary" | "problem" | "resolution" | "value" | "steps" | "backend" | "note" | "other";
 
 const LABEL_RE =
-  /^(problem|solution|expected|actual|current|desired|today|request|background|why|who|steps|steps to reproduce|repro|reproduction|acceptance criteria|business value|context|notes|backend|back-end)$/i;
+  /^(problem|solution|expected|actual|current(?: state)?|today|request|background|why|who|steps|steps to reproduce|repro|reproduction|acceptance criteria|business value|context|notes|backend|back-end|goal(?: state)?|proposed(?: change)?|pros?|cons?|benefits?|impact)$/i;
 
 function markLists(html: string): string {
   return html.replace(/<(ul|ol)\b[^>]*>([\s\S]*?)<\/\1>/gi, (match, tag: string, inner: string) => {
@@ -340,12 +328,20 @@ function markLists(html: string): string {
   });
 }
 
+const EMBEDDED_LABEL =
+  /(?<=\S)\s+(?=(?:Goal(?: State)?|Current(?: State)?|Proposed(?: Change)?|Pros?|Cons?|Benefits?|Impact|Problem|Solution|Expected|Actual|Desired|Business value)\s*:)/;
+
 function descriptionLines(description: string): string[] {
   const source = looksLikeHtml(description) ? htmlToPlainText(markLists(description)) : description;
   return source
     .split(/\n/)
+    .flatMap((line) => line.split(EMBEDDED_LABEL))
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
+}
+
+function blockBody(block: DraftBlock): string {
+  return [...block.paragraphs, ...block.items].filter(Boolean).join("\n");
 }
 
 function isLabel(line: string): boolean {
@@ -377,6 +373,15 @@ function parseBlocks(description: string): DraftBlock[] {
     if (isLabel(line)) {
       if (current.label || current.paragraphs.length || current.items.length) push();
       current.label = line.replace(/:$/, "").trim();
+      continue;
+    }
+    const labeledSentence = line.match(
+      /^(goal(?: state)?|current(?: state)?|proposed(?: change)?|pros?|cons?|benefits?|impact|problem|solution|expected|actual|desired|business value|acceptance criteria)\s*:\s+(\S.*)$/i,
+    );
+    if (labeledSentence) {
+      if (current.label || current.paragraphs.length || current.items.length) push();
+      current.label = labeledSentence[1].trim();
+      current.paragraphs.push(labeledSentence[2].trim());
       continue;
     }
     const embedded = line.match(/^(how\b[^:]{0,70}:)\s+(\S.{15,})$/i);
@@ -442,7 +447,10 @@ function blockRole(block: DraftBlock, reference: string[]): BlockRole {
   const label = block.label.toLowerCase();
   if (!label) return "other";
   if (/^(steps|steps to reproduce|repro|reproduction)$/.test(label) || /^steps\b/.test(label)) return "steps";
-  if (/^(why|business value|benefit|value)$/.test(label)) return "value";
+  if (/^(why|business value|benefit|value|pros?|benefits?|impact)$/.test(label)) return "value";
+  if (/^cons?\b/.test(label)) return "note";
+  if (/^goal\b/.test(label)) return "summary";
+  if (/^proposed\b/.test(label)) return "resolution";
   if (/^(backend|back-end)$/.test(label)) return "backend";
   if (label === "requested behavior") return "resolution";
   if (
@@ -475,7 +483,7 @@ function shouldComposeStructured(blocks: DraftBlock[], roles: BlockRole[]): bool
 
 function renderBlock(block: DraftBlock): string {
   const parts: string[] = [];
-  const genericLabel = /^(problem|solution|expected|actual|current|desired|today|steps|why|backend|acceptance criteria|requested behavior)$/i.test(
+  const genericLabel = /^(problem|solution|expected|actual|current(?: state)?|desired|today|steps|why|backend|acceptance criteria|requested behavior|goal(?: state)?|proposed(?: change)?|pros?|cons?|benefits?|impact)$/i.test(
     block.label,
   );
   if (block.label && !genericLabel) parts.push(`<p><strong>${escapeHtml(block.label)}</strong></p>`);
@@ -543,11 +551,13 @@ function composeStructured(description: string, ticketType: string): string | nu
   if (!shouldComposeStructured(blocks, roles)) return null;
 
   const tagged = blocks.map((block, index) => ({ block, role: roles[index] }));
+  const summaryBlocks = tagged.filter((item) => item.role === "summary").map((item) => item.block);
   const problemBlocks = tagged.filter((item) => item.role === "problem").map((item) => item.block);
   const resolutionBlocks = tagged.filter((item) => item.role === "resolution").map((item) => item.block);
   const valueBlocks = tagged.filter((item) => item.role === "value").map((item) => item.block);
   const stepBlocks = tagged.filter((item) => item.role === "steps").map((item) => item.block);
   const backendBlocks = tagged.filter((item) => item.role === "backend").map((item) => item.block);
+  const noteBlocks = tagged.filter((item) => item.role === "note").map((item) => item.block);
   const fullText = blocks.map(blockText).join(" ");
   const sameWay = intro.match(/\b((?:make|let)\s+.+?\s+work the same way as\s+.+?)(?:\.|$)/i)?.[1];
   const difficulty = difficultyClause(fullText);
@@ -587,23 +597,21 @@ function composeStructured(description: string, ticketType: string): string | nu
 
   const currentNav = navPath(problemBlocks.map(blockText).join(" "));
   const referenceNav = navPath(resolutionBlocks.map(blockText).join(" "));
-  const resolutionLine = resolutionBlocks
-    .map(firstProse)
-    .find((line) => line && /\b(screen|page|button|dropdown|field|menu)\b/i.test(line));
-  const problemMentionsScreen = /\b(screen|page|button|dropdown|field|menu|click)\b/i.test(
-    problemBlocks.map(blockText).join(" "),
-  );
+  const resolutionSentences = splitSentences(resolutionBlocks.map(blockBody).join("\n"));
+  const screenSentences = resolutionSentences.filter((line) => /\b(screen|page|button|form)\b/i.test(line));
+  const serverSentences = resolutionSentences.filter((line) => BACKEND_RE.test(line));
+  const statedValue = splitSentences(fullText).filter((line) => BUSINESS_VALUE_RE.test(line) && !isFailure(line));
   const frontend =
     currentNav && referenceNav
       ? `${currentNav} should let the person do what ${referenceNav} already allows`
-      : resolutionLine && problemMentionsScreen
-        ? resolutionLine.replace(/[.!?]+$/, "")
-        : undefined;
+      : undefined;
 
   const parts = [
-    summaryParts.length
-      ? section("Summary", summaryParts.slice(0, 2).join(" "))
-      : guidance("Summary", summaryGuidance("")),
+    summaryBlocks.length
+      ? sectionBlocks("Summary", summaryBlocks)
+      : summaryParts.length
+        ? section("Summary", summaryParts.slice(0, 2).join(" "))
+        : guidance("Summary", summaryGuidance("")),
     story
       ? storyOriginal
         ? section("User story", story)
@@ -620,13 +628,17 @@ function composeStructured(description: string, ticketType: string): string | nu
       : guidance("Intended resolution", "Describe what should be true when the work is done, in a full sentence."),
     frontend
       ? suggested("Frontend", frontend)
-      : guidance(
-          "Frontend",
-          "Name the screen and what the person should see or select. If nothing on screen changes, say that.",
-        ),
+      : screenSentences.length
+        ? kept("Frontend", screenSentences)
+        : guidance(
+            "Frontend",
+            "Name the screen and what the person should see or select. If nothing on screen changes, say that.",
+          ),
     backendBlocks.length
       ? sectionBlocks("Backend", backendBlocks)
-      : guidance(
+      : serverSentences.length
+        ? kept("Backend", serverSentences)
+        : guidance(
           "Backend",
           /\bemail addresses?\b/i.test(fullText) || /\b(datatable|saved|stored|records?)\b/i.test(fullText)
             ? "Say whether what the person enters is stored the same way as the behavior they asked to match. The draft does not say where those records are saved."
@@ -634,11 +646,13 @@ function composeStructured(description: string, ticketType: string): string | nu
         ),
     valueBlocks.length
       ? sectionBlocks("Business value", valueBlocks)
-      : difficulty
+      : statedValue.length
+        ? kept("Business value", statedValue)
+        : difficulty
         ? suggested("Business value", easeFromDifficulty(fullText, difficulty, "people"))
         : guidance(
             "Business value",
-            "Say the result this creates, such as more completed tasks, less manual work, or a lower cost. The draft does not state that result yet.",
+            "Say what becomes easier for people or clients, what increases use of the tools, what reduces support friction, or what can affect revenue. The draft does not state that result yet.",
           ),
   ];
 
@@ -652,19 +666,7 @@ function composeStructured(description: string, ticketType: string): string | nu
     );
   }
 
-  const labelQuotes = new Set(
-    blocks.flatMap((block) => block.items.flatMap((item) => quotedCopy(item).map((quote) => quote.toLowerCase()))),
-  );
-  const newQuotes = quotedCopy(fullText).filter((quote) => !labelQuotes.has(quote.toLowerCase()));
-  if (newQuotes.length) parts.push(suggested("Suggested copy", newQuotes.map((quote) => `“${quote}”`).join(" ")));
-  else if (needsVisibleCopy(fullText) && !labelQuotes.size) {
-    parts.push(
-      guidance(
-        "Suggested copy",
-        "Write the exact words people should see, including the label or message and what it replaces.",
-      ),
-    );
-  }
+  if (noteBlocks.length) parts.push(sectionBlocks("Other details", noteBlocks));
 
   return parts.join("");
 }
@@ -772,7 +774,7 @@ export function buildRulesRefinedHtml(input: {
       ? kept("Business value", valueSentences)
       : guidance(
           "Business value",
-          "Say the result this creates, such as more completed tasks, less manual work, or a lower cost. The draft does not state that result yet.",
+          "Say what becomes easier for people or clients, what increases use of the tools, what reduces support friction, or what can affect revenue. The draft does not state that result yet.",
         ),
   ];
 
@@ -802,20 +804,24 @@ export function buildRulesRefinedHtml(input: {
     }
   }
 
-  if (needsVisibleCopy(text) || quotedCopy(text).length) {
-    const quotes = quotedCopy(text);
-    parts.push(
-      quotes.length
-        ? suggested("Suggested copy", quotes.map((quote) => `“${quote}”`).join(" "))
-        : guidance(
-            "Suggested copy",
-            "Write the exact words people should see, including the label or message and what it replaces.",
-          ),
-    );
-  }
-
   if (longer && leftover.length) parts.push(kept("Other details", leftover));
   return sanitizeIntakeHtml(parts.join(""));
+}
+
+/** Gaps a submitter can still fill, using the same wording as the refined draft. */
+export function liveDraftRecommendations(input: {
+  title: string;
+  ticketType: string;
+  description: string;
+}): string[] {
+  const html = buildRulesRefinedHtml(input);
+  const messages: string[] = [];
+  for (const part of html.split("<h2>").slice(1)) {
+    const heading = part.match(/^([^<]+)<\/h2>/)?.[1]?.trim();
+    const detail = part.match(/<strong>Add detail:<\/strong>\s*([^<]+)/);
+    if (heading && detail) messages.push(`${heading}: ${detail[1].trim()}`);
+  }
+  return messages;
 }
 
 export function rulesRefine(input: {
@@ -885,7 +891,7 @@ export async function refineTicketDraft(input: {
           {
             role: "system",
             content:
-              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, u, ul, ol, li, h2, h3, and a. Use headings for Summary, User story, Problem, Intended resolution, Frontend, Backend, and Business value. Do not paste the ticket title into a sentence. Keep the writer's labels and lists intact. A label such as Problem, Actual, Current, or Today stays the problem. Solution, Desired, Expected, or Request stays the intended resolution. When the draft says one area should work the same way as another, the description of the reference area is the resolution and the description of how things work now is the problem. Do not move a bullet because it contains a word like add. Keep an existing As a / I want / so that sentence unchanged. Keep numbered steps in order. When you write a sentence that was not in the draft, begin that paragraph with \"Suggested copy:\". Do not turn a button label that is already in the draft into suggested copy. When a section cannot be written without guessing a role, a backend change, a business result, or a screen, do not invent it. Under that heading write \"Add detail:\" and one sentence saying what the submitter should add.",
+              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, u, ul, ol, li, h2, h3, and a. Use headings for Summary, User story, Problem, Intended resolution, Frontend, Backend, and Business value. Do not paste the ticket title into a sentence. Keep the writer's labels and lists intact. A label such as Problem, Actual, Current, or Today stays the problem. Solution, Desired, Expected, or Request stays the intended resolution. When the draft says one area should work the same way as another, the description of the reference area is the resolution and the description of how things work now is the problem. Do not move a bullet because it contains a word like add. Keep an existing As a / I want / so that sentence unchanged. Keep numbered steps in order. Treat Goal or Goal State as the summary, Current or Actual as the problem, and Proposed, Proposed Change, Solution, Desired, or Expected as the resolution. Treat Pros, benefits, easier work, adoption, fewer errors, less support friction, and revenue effects as business value. Do not add a Suggested copy section made of quoted fragments. When you write a sentence that was not in the draft, begin that paragraph with \"Suggested copy:\". When a section cannot be written without guessing, do not invent it. Under that heading write \"Add detail:\" and one sentence saying what the submitter should add.",
           },
           {
             role: "user",

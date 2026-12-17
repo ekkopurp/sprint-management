@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { RichTextEditor } from "@/components/intake/rich-text-editor";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/styles";
 import { htmlToPlainText, sanitizeIntakeHtml } from "@/lib/intake/sanitize";
-import type { RefineFinding } from "@/lib/intake/refine";
+import { liveDraftRecommendations } from "@/lib/intake/refine";
 import {
   isValidEmail,
   MAX_ATTACHMENTS,
@@ -121,7 +121,6 @@ export function IntakeForm() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [refining, setRefining] = useState(false);
-  const [findings, setFindings] = useState<RefineFinding[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [refinedHtml, setRefinedHtml] = useState<string | null>(null);
   const [similar, setSimilar] = useState<SimilarTicket[]>([]);
@@ -273,6 +272,10 @@ export function IntakeForm() {
   }, [confirmation, workspaceId]);
 
   const descriptionText = useMemo(() => htmlToPlainText(description), [description]);
+  const recommendations = useMemo(
+    () => liveDraftRecommendations({ title, ticketType, description }),
+    [title, ticketType, description],
+  );
   const attachmentWarning = missingAttachmentWarning(descriptionText, files.length);
   const liveWarnings = [
     ...warnings.filter((warning) => !/attach/i.test(warning) || !attachmentWarning),
@@ -317,7 +320,6 @@ export function IntakeForm() {
       });
       const body = (await response.json()) as {
         error?: string;
-        findings?: RefineFinding[];
         warnings?: string[];
         refinedHtml?: string;
       };
@@ -325,7 +327,6 @@ export function IntakeForm() {
         setFormError(body.error || "The draft could not be refined.");
         return;
       }
-      setFindings(body.findings ?? []);
       setWarnings(body.warnings ?? []);
       setRefinedHtml(body.refinedHtml ?? "");
     } catch {
@@ -523,7 +524,6 @@ export function IntakeForm() {
             setTitle("");
             setDescription("");
             setFiles([]);
-            setFindings([]);
             setRefinedHtml(null);
             setWarnings([]);
           }}
@@ -679,6 +679,22 @@ export function IntakeForm() {
             </div>
           </div>
 
+          {recommendations.length ? (
+            <section aria-labelledby="recommendations-heading" className="flex flex-col gap-2">
+              <h2 id="recommendations-heading" className="text-sm font-medium text-[var(--ink)]">
+                Recommendations
+              </h2>
+              {recommendations.map((message) => (
+                <p
+                  key={message}
+                  className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
+                >
+                  {message}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
           <div className="flex flex-col gap-1.5">
             <label htmlFor="description" className={labelClass}>
               Description of work
@@ -736,22 +752,6 @@ export function IntakeForm() {
               {refining ? "Refining…" : "Refine Ticket"}
             </button>
           </div>
-
-          {findings.length ? (
-            <section aria-labelledby="recommendations-heading" className="flex flex-col gap-2">
-              <h2 id="recommendations-heading" className="text-sm font-medium text-[var(--ink)]">
-                Recommendations
-              </h2>
-              {findings.map((finding) => (
-                <p
-                  key={`${finding.criterion}-${finding.message}`}
-                  className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
-                >
-                  {finding.message}
-                </p>
-              ))}
-            </section>
-          ) : null}
 
           {refinedHtml !== null ? (
             <section aria-labelledby="compare-heading" className="flex flex-col gap-3">
