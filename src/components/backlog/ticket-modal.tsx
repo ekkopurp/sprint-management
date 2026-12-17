@@ -2,8 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArchiveTicketButton } from "@/components/backlog/archive-ticket-button";
-import { MarkReviewedButton } from "@/components/backlog/mark-reviewed-button";
+import { TicketActionRow } from "@/components/backlog/mark-reviewed-button";
 import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backlog/badges";
 import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
@@ -189,18 +188,15 @@ function TicketViewModal({
     >
       {ticket ? (
         <div className="flex h-full min-h-0 flex-col gap-3">
-          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2">
-            {canEdit && needsIntakeReview(ticket) ? (
-              <MarkReviewedButton workspaceSlug={workspaceSlug} ticketId={ticket.id} />
-            ) : null}
-            {canEdit ? (
-              <ArchiveTicketButton
-                workspaceSlug={workspaceSlug}
-                ticketId={ticket.id}
-                archived={Boolean(ticket.archived_at)}
-              />
-            ) : null}
-          </div>
+          {canEdit ? (
+            <TicketActionRow
+              className="self-end"
+              workspaceSlug={workspaceSlug}
+              ticketId={ticket.id}
+              archived={Boolean(ticket.archived_at)}
+              showReview={needsIntakeReview(ticket)}
+            />
+          ) : null}
           {readOnly ? (
             <ReadOnlyTicket
               ticket={ticket}
