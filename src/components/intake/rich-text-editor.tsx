@@ -362,7 +362,7 @@ export function RichTextEditor({
         aria-controls={menu ? menuId : undefined}
         contentEditable
         suppressContentEditableWarning
-        className={`${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_[data-image-mention]]:rounded [&_[data-image-mention]]:bg-[var(--surface-2)] [&_[data-image-mention]]:px-1 [&_[data-image-mention]]:font-medium [&_[data-image-mention]]:text-[var(--accent)] [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
+        className={`break-words ${minHeightClass} px-3 py-2 text-sm text-[var(--ink)] outline-none [&_a]:break-all [&_img]:my-2 [&_img]:max-h-64 [&_img]:max-w-full [&_img]:rounded-md [&_[data-image-mention]]:rounded [&_[data-image-mention]]:bg-[var(--surface-2)] [&_[data-image-mention]]:px-1 [&_[data-image-mention]]:font-medium [&_[data-image-mention]]:text-[var(--accent)] [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5`}
         onInput={() => {
           onChange(ref.current?.innerHTML ?? "");
           syncMentionMenu();

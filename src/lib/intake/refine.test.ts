@@ -98,8 +98,8 @@ describe("refinement criteria", () => {
       /Suggested copy:[\s\S]*When this is done, the button on the hosted page screen works, so donors can finish checkout/i,
     );
     expect(html).toMatch(/On the hosted page, the button should let donors finish checkout/i);
-    expect(html).toMatch(/<h2>Backend<\/h2><p><strong>Add detail:<\/strong>/);
-    expect(html).toMatch(/<h2>Business value<\/h2><p><strong>Add detail:<\/strong>/);
+    expect(html).toMatch(/<h2>Backend<\/h2><p class="text-red-700"><strong>Add detail:<\/strong>/);
+    expect(html).toMatch(/<h2>Business value<\/h2><p class="text-red-700"><strong>Add detail:<\/strong>/);
     expect(html).not.toMatch(/store and return the data|operational efficiency|complete the change for/i);
     expect(html).not.toMatch(/donation revenue|hosted donation page/i);
     expect(html).not.toContain("Details from the draft");
@@ -214,7 +214,7 @@ describe("refinement criteria", () => {
     expect(html).toMatch(/As an individual, I want the volunteering module blocklist to work the same way as the matching module blocklist, so that I do not have to scroll a long list to select the desired emails/i);
     expect(html).toMatch(/People do not have to scroll a long list to select the desired emails/i);
     expect(html).toMatch(/Volunteering Settings → Blocklist should let the person do what Matching Settings → Blocklist already allows/);
-    expect(html).toMatch(/<h2>Backend<\/h2><p><strong>Add detail:<\/strong>[\s\S]*stored/);
+    expect(html).toMatch(/<h2>Backend<\/h2><p class="text-red-700"><strong>Add detail:<\/strong>[\s\S]*stored/);
     expect(html).not.toMatch(/currently works:\./i);
     expect(html).not.toMatch(/<h2>Suggested copy<\/h2>/);
   });

@@ -149,7 +149,9 @@ export function sanitizeIntakeHtml(input: string): string {
   }
 
   output += escapeText(decodeBasic(withoutDangerous.slice(lastIndex)));
-  return output.trim();
+  return output
+    .trim()
+    .replace(/<p>\s*(<strong>Add detail:<\/strong>)/gi, '<p class="text-red-700">$1');
 }
 
 export function escapeHtml(value: string): string {
