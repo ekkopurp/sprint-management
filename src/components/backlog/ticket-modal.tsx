@@ -189,7 +189,7 @@ function TicketViewModal({
     >
       {ticket ? (
         <div className="flex h-full min-h-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2">
             {canEdit && needsIntakeReview(ticket) ? (
               <MarkReviewedButton workspaceSlug={workspaceSlug} ticketId={ticket.id} />
             ) : null}
