@@ -41,6 +41,7 @@ export async function loadIntakeTicketDetails(ticketId: string): Promise<IntakeT
         .from("ticket_attachments")
         .select("id, file_name, mime_type, storage_path")
         .eq("ticket_id", ticketId)
+        .eq("in_gallery", true)
         .order("created_at", { ascending: true }),
       supabase
         .from("ticket_subscribers")

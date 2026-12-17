@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { HideImagesButton } from "@/components/backlog/ticket-image-layout";
 import { inputClass, secondaryButtonClass } from "@/components/ui/styles";
 import { imageAttachmentIds } from "@/lib/tickets/description-images";
 import { bringImageToFront, normalizeImageName } from "@/lib/tickets/image-mentions";
@@ -30,6 +31,8 @@ export function TicketImageRail({
   pendingFiles,
   canAdd,
   highlightedId = null,
+  panelId,
+  onHide,
   onAddFiles,
   onRemovePending,
   onRenameImage,
@@ -40,6 +43,8 @@ export function TicketImageRail({
   canAdd: boolean;
   /** Image to show first, with a highlighted border, while its tag is hovered. */
   highlightedId?: string | null;
+  panelId?: string;
+  onHide?: () => void;
   onAddFiles: (files: File[]) => void;
   onRemovePending: (index: number) => void;
   onRenameImage?: (imageId: string, name: string, pending: boolean) => Promise<string | null>;
@@ -68,9 +73,11 @@ export function TicketImageRail({
   }, [highlightedId]);
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3" aria-label="Ticket images">
+    <aside id={panelId} className="flex min-h-0 flex-col gap-3" aria-label="Ticket images">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-[var(--ink)]">Images</h2>
+        <div className="flex items-center gap-2">
+        {onHide && panelId ? <HideImagesButton panelId={panelId} onHide={onHide} /> : null}
         {canAdd ? (
           <label className={`${secondaryButtonClass} cursor-pointer px-2 py-1 text-xs`}>
             Add images
@@ -97,6 +104,7 @@ export function TicketImageRail({
             />
           </label>
         ) : null}
+        </div>
       </div>
       <p className="text-xs text-[var(--muted)]">
         Images added here stay beside the description. Rename one, then type @ in the description to tag it.

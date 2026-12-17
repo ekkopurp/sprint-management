@@ -7,9 +7,9 @@ import { PriorityBadge, SizeBadge, TagChip, TypeBadge } from "@/components/backl
 import { SprintGroupChips } from "@/components/sprint-groups/sprint-group-picker";
 import { TicketDescription } from "@/components/backlog/ticket-description";
 import { TicketForm } from "@/components/backlog/ticket-form";
+import { TicketImageLayout } from "@/components/backlog/ticket-image-layout";
 import { TicketImageRail } from "@/components/backlog/ticket-image-rail";
-import { CommentForm } from "@/components/comments/comment-form";
-import { CommentList } from "@/components/comments/comment-list";
+import { CommentSection } from "@/components/comments/comment-section";
 import { ModalShell } from "@/components/ui/modal-shell";
 import { cardClass } from "@/components/ui/styles";
 import {
@@ -17,10 +17,10 @@ import {
   type TicketAttachmentView,
   type TicketPanelData,
 } from "@/lib/actions/ticket-panel";
-import { mentionHandleFor } from "@/lib/comments/mentions";
 import { epicOptionLabel } from "@/lib/epics/rules";
 import { memberLabel } from "@/lib/format";
 import { needsIntakeReview } from "@/lib/intake/review";
+import { sideGalleryImageCount } from "@/lib/tickets/image-rail";
 import type {
   BacklogTicket,
   EpicOption,
@@ -135,44 +135,23 @@ function TicketViewModal({
   const panelReady = ticket != null && loadedTicketId === ticket.id && !panelError;
 
   const readOnly = !ticket || !canEdit || Boolean(ticket.archived_at);
-  const mentionChoices =
-    panel == null
-      ? []
-      : members
-          .filter((member) => member.user_id !== panel.currentUserId)
-          .map((member) => ({
-            handle: mentionHandleFor(member, members),
-            label: memberLabel(member),
-          }));
 
   const comments = ticket ? (
     <section className={cardClass} aria-labelledby="modal-comments-heading">
-      <h2 id="modal-comments-heading" className="mb-4 text-base font-medium text-[var(--ink)]">
-        Comments ({panel?.comments.length ?? 0})
-      </h2>
       {panelError && loadedTicketId === ticket.id ? (
         <p className="text-sm text-red-700">{panelError}</p>
       ) : null}
       {panelReady && panel ? (
-        <>
-          <CommentList
-            workspaceSlug={workspaceSlug}
-            comments={panel.comments}
-            members={members}
-            currentUserId={panel.currentUserId}
-            isAdmin={panel.isAdmin}
-            canDelete={panel.canComment}
-          />
-          {panel.canComment ? (
-            <div className="mt-5 border-t border-[var(--border)] pt-4">
-              <CommentForm
-                workspaceSlug={workspaceSlug}
-                ticketId={ticket.id}
-                mentionChoices={mentionChoices}
-              />
-            </div>
-          ) : null}
-        </>
+        <CommentSection
+          headingId="modal-comments-heading"
+          workspaceSlug={workspaceSlug}
+          ticketId={ticket.id}
+          comments={panel.comments}
+          members={members}
+          currentUserId={panel.currentUserId}
+          isAdmin={panel.isAdmin}
+          canPost={panel.canComment}
+        />
       ) : panelError && loadedTicketId === ticket.id ? null : (
         <p className="text-sm text-[var(--muted)]">Loading comments…</p>
       )}
@@ -207,6 +186,7 @@ function TicketViewModal({
               tags={tags}
               sprintGroups={sprintGroups}
               attachments={attachments}
+              imageGalleryReady={loadedTicketId === ticket.id}
               belowFields={comments}
             />
           ) : (
@@ -227,6 +207,7 @@ function TicketViewModal({
               sprintGroupsUnavailable={sprintGroupsUnavailable}
               ticket={ticket}
               attachments={attachments}
+              imageGalleryReady={loadedTicketId === ticket.id}
               belowFields={comments}
               onSaved={() => {
                 void loadTicketPanelAction(workspaceSlug, ticket.id).then((result) => {
@@ -252,6 +233,7 @@ export function ReadOnlyTicket({
   tags,
   sprintGroups = [],
   attachments,
+  imageGalleryReady = true,
   belowFields,
   fillHeight = true,
 }: {
@@ -263,6 +245,7 @@ export function ReadOnlyTicket({
   tags: TagOption[];
   sprintGroups?: SprintGroupOption[];
   attachments: TicketAttachmentView[];
+  imageGalleryReady?: boolean;
   belowFields?: React.ReactNode;
   fillHeight?: boolean;
 }) {
@@ -275,16 +258,25 @@ export function ReadOnlyTicket({
   const ticketTags = ticket.tag_ids
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is TagOption => Boolean(tag));
-  const columnClass = fillHeight ? "min-h-0 overflow-y-auto" : "";
+  const columnClass = fillHeight ? "h-full min-h-0 overflow-y-auto" : "";
   const imageNames: Record<string, string> = {};
   for (const file of attachments) {
     if (file.mime_type.startsWith("image/")) imageNames[file.id.toLowerCase()] = file.file_name;
   }
 
   return (
-    <div className={`grid gap-6 lg:grid-cols-2 ${fillHeight ? "min-h-0 flex-1" : "items-start"}`}>
+    <TicketImageLayout
+      scopeId={ticket.id}
+      hasImages={sideGalleryImageCount(ticket.description ?? "", attachments, 0) > 0}
+      galleryReady={imageGalleryReady}
+      fillHeight={fillHeight}
+      content={
       <div className={`flex flex-col gap-6 ${columnClass}`}>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <dl
+          className={`grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 ${
+            fillHeight ? "min-h-full shrink-0" : ""
+          }`}
+        >
           <div className="sm:col-span-2">
             <dt className="text-xs text-[var(--muted)]">Description</dt>
             <dd className="mt-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
@@ -352,17 +344,22 @@ export function ReadOnlyTicket({
         </dl>
         {belowFields}
       </div>
+      }
+      rail={({ id, onHide }) => (
       <div className={columnClass}>
         <TicketImageRail
           descriptionHtml={ticket.description ?? ""}
           attachments={attachments}
           pendingFiles={[]}
           canAdd={false}
+          panelId={id}
+          onHide={onHide}
           highlightedId={hoveredImageId}
           onAddFiles={() => {}}
           onRemovePending={() => {}}
         />
       </div>
-    </div>
+      )}
+    />
   );
 }

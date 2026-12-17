@@ -43,11 +43,12 @@ export async function loadTicketPanelAction(
       .eq("id", ticketId)
       .eq("workspace_id", workspace.id)
       .maybeSingle(),
-    listTicketComments(ticketId),
+    listTicketComments(ticketId, user.id),
     supabase
       .from("ticket_attachments")
       .select("id, file_name, mime_type, storage_path")
       .eq("ticket_id", ticketId)
+      .eq("in_gallery", true)
       .order("created_at", { ascending: true }),
   ]);
   if (!ticketResult.data) return { error: "That ticket was not found." };

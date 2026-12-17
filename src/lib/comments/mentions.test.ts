@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   buildMentionHandles,
   extractMentionedUserIds,
+  filterPeopleByName,
   mentionHandleFor,
+  mentionName,
+  mentionPeople,
   segmentComment,
 } from "@/lib/comments/mentions";
 
@@ -51,6 +54,48 @@ describe("extractMentionedUserIds", () => {
     const other = { user_id: "u3", email: "bob@other.org", display_name: null };
     expect(extractMentionedUserIds("ping @bob@other.org", [bob, other])).toEqual(["u3"]);
     expect(extractMentionedUserIds("ping @bob", [bob, other])).toEqual([]);
+  });
+});
+
+describe("name mentions", () => {
+  it("uses the display name in the suggestion list", () => {
+    expect(mentionName(jane)).toBe("Jane");
+    expect(mentionName(bob)).toBe("Bob");
+    const erin = {
+      user_id: "u4",
+      email: "erin.lavender+cursortest@example.com",
+      display_name: "Erin Test 4",
+    };
+    expect(mentionPeople([jane, erin], jane.user_id).map((person) => person.name)).toEqual([
+      "Erin Test 4",
+    ]);
+  });
+
+  it("matches a prefix of the name or of a later word", () => {
+    const choices = [
+      { id: "1", name: "Erin Test 4" },
+      { id: "2", name: "Eric" },
+      { id: "3", name: "Sam Rivera" },
+    ];
+    expect(filterPeopleByName(choices, "Eri").map((choice) => choice.name)).toEqual([
+      "Erin Test 4",
+      "Eric",
+    ]);
+    expect(filterPeopleByName(choices, "test").map((choice) => choice.id)).toEqual(["1"]);
+    expect(filterPeopleByName(choices, "zzz")).toEqual([]);
+  });
+
+  it("reads a person chip as well as an older @handle", () => {
+    const erin = {
+      user_id: "123e4567-e89b-42d3-a456-426614174099",
+      email: "erin.lavender+cursortest@example.com",
+      display_name: "Erin Test 4",
+    };
+    const body = `<p>Hi <span data-user-mention="${erin.user_id}">@Erin Test 4</span> and @bob</p>`;
+    expect(extractMentionedUserIds(body, [jane, bob, erin]).sort()).toEqual([
+      "123e4567-e89b-42d3-a456-426614174099",
+      "u2",
+    ]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  COMMENT_MAX,
+  DESCRIPTION_STORED_MAX,
   DESCRIPTION_MAX,
   TITLE_MAX,
   parseAssigneeIds,
@@ -132,9 +132,12 @@ describe("parseTicketInput", () => {
 });
 
 describe("validateCommentBody", () => {
-  it("rejects blank and too-long comments", () => {
+  it("allows long formatted comments and still rejects an empty one", () => {
     expect(validateCommentBody("  ")).not.toBeNull();
-    expect(validateCommentBody("x".repeat(COMMENT_MAX + 1))).not.toBeNull();
+    expect(validateCommentBody("<p><br></p>")).not.toBeNull();
+    expect(validateCommentBody("x".repeat(8_000))).toBeNull();
+    expect(validateCommentBody(`<p>${"x".repeat(8_000)}</p>`)).toBeNull();
+    expect(validateCommentBody("x".repeat(DESCRIPTION_STORED_MAX + 1))).not.toBeNull();
     expect(validateCommentBody("looks good @bob")).toBeNull();
   });
 });

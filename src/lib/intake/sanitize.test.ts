@@ -41,4 +41,13 @@ describe("sanitizeIntakeHtml", () => {
     expect(html).not.toContain("onerror");
     expect(html).not.toContain("javascript:");
   });
+
+  it("keeps a person mention chip and drops other span attributes", () => {
+    const html = sanitizeIntakeHtml(
+      `<p>Hi <span data-user-mention="123e4567-e89b-42d3-a456-426614174000" onclick="alert(1)">@Erin Test 4</span></p>`,
+    );
+    expect(html).toContain('data-user-mention="123e4567-e89b-42d3-a456-426614174000"');
+    expect(html).toContain("@Erin Test 4");
+    expect(html).not.toContain("onclick");
+  });
 });

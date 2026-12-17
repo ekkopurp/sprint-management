@@ -41,6 +41,7 @@ async function uploadOne(
   admin: ReturnType<typeof createAdminClient>,
   ticketId: string,
   file: File,
+  inGallery: boolean,
 ): Promise<string | null> {
   const path = `${ticketId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
   const { error: uploadError } = await admin.storage
@@ -56,6 +57,7 @@ async function uploadOne(
       file_name: file.name.slice(0, 200) || "image",
       mime_type: file.type,
       byte_size: file.size,
+      in_gallery: inGallery,
     })
     .select("id")
     .single();
@@ -74,6 +76,7 @@ async function uploadEmbeddedImages(
   images: EmbeddedImage[],
   html: string,
   warnings: string[],
+  inGallery: boolean,
 ): Promise<string> {
   let next = html;
   for (const image of images) {
@@ -86,7 +89,7 @@ async function uploadEmbeddedImages(
       continue;
     }
     const file = new File([new Uint8Array(image.bytes)], image.name, { type: image.type });
-    const id = await uploadOne(admin, ticketId, file);
+    const id = await uploadOne(admin, ticketId, file, inGallery);
     if (!id) {
       warnings.push("A pasted image could not be saved.");
       continue;
@@ -104,6 +107,8 @@ export async function finalizeTicketMedia(options: {
   ticketId: string;
   description: string | null;
   formData: FormData;
+  /** Comment images stay in the comment and are left out of the ticket image column. */
+  inGallery?: boolean;
 }): Promise<{ description: string | null; warning: string | null }> {
   const raw = options.description ?? "";
   const embedded = takeEmbeddedDataImages(raw);
@@ -128,7 +133,8 @@ export async function finalizeTicketMedia(options: {
     };
   }
 
-  html = await uploadEmbeddedImages(admin, options.ticketId, embedded.images, html, warnings);
+  const inGallery = options.inGallery !== false;
+  html = await uploadEmbeddedImages(admin, options.ticketId, embedded.images, html, warnings, inGallery);
 
   const count = Math.max(tokens.length, inlineFiles.length);
   for (let index = 0; index < count; index += 1) {
@@ -140,7 +146,7 @@ export async function finalizeTicketMedia(options: {
       warnings.push(problem);
       continue;
     }
-    const id = await uploadOne(admin, options.ticketId, file);
+    const id = await uploadOne(admin, options.ticketId, file, inGallery);
     if (!id) {
       warnings.push(`${file.name || "An image"} could not be uploaded.`);
       continue;
@@ -157,7 +163,7 @@ export async function finalizeTicketMedia(options: {
       warnings.push(problem);
       continue;
     }
-    const id = await uploadOne(admin, options.ticketId, file);
+    const id = await uploadOne(admin, options.ticketId, file, true);
     if (!id) {
       warnings.push(`${file.name || "An image"} could not be uploaded.`);
       continue;
