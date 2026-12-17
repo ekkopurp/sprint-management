@@ -110,6 +110,127 @@ describe("refinement criteria", () => {
     expect(result.refinedHtml).toMatch(/<h2>Suggested copy<\/h2>[\s\S]*Finish checkout/);
   });
 
+  it("keeps a comparison draft under the headings the writer used", () => {
+    const result = rulesRefine({
+      title: "Volunteering blocklist",
+      ticketType: "story",
+      description: [
+        "<p>The blocklist for the volunteering module doesn't work like the blocklist for the matching module. Make the volunteering module blocklist work the same way as the matching module blocklist.</p>",
+        "<p>How the matching module works:</p>",
+        "<ul><li>Matching Settings → Blocklist navigates the matching blocklist.</li>",
+        "<li>An individual can click \"add emails\" and type email addresses to add. They can type as many emails as they want, separated by commas. Once they hit enter, all the emails are separated into the datatable of the blocklist.</li></ul>",
+        "<p>How the volunteering module currently works:</p>",
+        "<ul><li>Volunteering Settings → Blocklist navigates the volunteering blocklist.</li>",
+        "<li>An individual clicks \"add emails\" but then they are presented with a dropdown of all the emails that have ever flowed into the volunteering module. This is a long list to parse through and it's difficult to scroll and select the desired emails.</li></ul>",
+      ].join(""),
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*How the volunteering module currently works[\s\S]*dropdown of all the emails/);
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*same way as the matching module blocklist[\s\S]*Matching Settings/);
+    expect(html).toMatch(/separated by commas/);
+    expect(html).not.toMatch(/<h2>Intended resolution<\/h2>[\s\S]*dropdown of all the emails/);
+    expect(html).toMatch(/As an individual, I want the volunteering module blocklist to work the same way as the matching module blocklist, so that I do not have to scroll a long list to select the desired emails/i);
+    expect(html).toMatch(/People do not have to scroll a long list to select the desired emails/i);
+    expect(html).toMatch(/Volunteering Settings → Blocklist should let the person do what Matching Settings → Blocklist already allows/);
+    expect(html).toMatch(/<h2>Backend<\/h2><p><strong>Add detail:<\/strong>[\s\S]*stored/);
+    expect(html).not.toMatch(/currently works:\./i);
+    expect(html).not.toMatch(/<h2>Suggested copy<\/h2>/);
+  });
+
+  it("keeps a comparison when the editor puts the headings inside the list", () => {
+    const result = rulesRefine({
+      title: "Volunteering blocklist",
+      ticketType: "story",
+      description: [
+        "<p>The blocklist for the volunteering module doesn't work like the blocklist for the matching module. Make the volunteering module blocklist work the same way as the matching module blocklist.</p>",
+        "<ul>",
+        "<li>How the matching module works:</li>",
+        "<li>Matching Settings → Blocklist navigates the matching blocklist.</li>",
+        "<li>An individual can click \"add emails\" and type email addresses to add.</li>",
+        "<div>How the volunteering module currently works:</div>",
+        "<li>Volunteering Settings → Blocklist navigates the volunteering blocklist.</li>",
+        "<li>An individual clicks \"add emails\" but then they are presented with a dropdown of all the emails. This is a long list and it's difficult to scroll and select the desired emails.</li>",
+        "</ul>",
+      ].join(""),
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*Matching Settings → Blocklist/);
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*dropdown of all the emails/);
+    expect(html).not.toMatch(/<h2>Intended resolution<\/h2>[\s\S]*dropdown of all the emails/);
+    expect(html).toMatch(/Volunteering Settings → Blocklist should let the person do what Matching Settings → Blocklist already allows/);
+  });
+
+  it("keeps reference bullets that were not given their own heading", () => {
+    const result = rulesRefine({
+      title: "Volunteering blocklist",
+      ticketType: "story",
+      description: [
+        "<p>The blocklist for the volunteering module doesn't work like the blocklist for the matching module. Make the volunteering module blocklist work the same way as the matching module blocklist.</p>",
+        "<ul><li>Matching Settings → Blocklist navigates the matching blocklist.</li>",
+        "<li>An individual can click \"add emails\" and type email addresses to add.</li></ul>",
+        "<p>How the volunteering module currently works:</p>",
+        "<ul><li>Volunteering Settings → Blocklist navigates the volunteering blocklist.</li>",
+        "<li>An individual clicks \"add emails\" but then they are presented with a dropdown of all the emails. This is a long list and it's difficult to scroll and select the desired emails.</li></ul>",
+      ].join(""),
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*Matching Settings → Blocklist/);
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*dropdown of all the emails/);
+    expect(html).not.toMatch(/<h2>Intended resolution<\/h2>[\s\S]*dropdown of all the emails/);
+  });
+
+  it("keeps a problem and solution list from being split by the word add", () => {
+    const result = rulesRefine({
+      title: "Invite teammates",
+      ticketType: "story",
+      description:
+        "<p>Problem:</p><ul><li>Admins cannot invite a teammate from the people screen.</li></ul><p>Solution:</p><ul><li>Add an invite button on the people screen.</li></ul>",
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    const problem = html.slice(html.indexOf("<h2>Problem</h2>"), html.indexOf("<h2>Intended resolution</h2>"));
+    expect(problem).toMatch(/cannot invite a teammate/);
+    expect(problem).not.toMatch(/invite button/);
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*Add an invite button on the people screen/);
+    expect(html).toMatch(/As an admin, I want to add an invite button on the people screen/i);
+  });
+
+  it("keeps expected and actual behavior apart and preserves numbered steps", () => {
+    const result = rulesRefine({
+      title: "Report save",
+      ticketType: "bug",
+      description:
+        "<p>Actual:</p><ul><li>The save button on the report screen does nothing.</li></ul><p>Expected:</p><ul><li>The report downloads.</li></ul><p>Steps:</p><ol><li>Open the report screen.</li><li>Click Save.</li></ol>",
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*does nothing/);
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*The report downloads/);
+    expect(html).not.toMatch(/<h2>Intended resolution<\/h2>[\s\S]*does nothing/);
+    const steps = html.slice(html.indexOf("<h2>Steps to reproduce</h2>"));
+    expect(steps.indexOf("Open the report screen.")).toBeLessThan(steps.indexOf("Click Save."));
+  });
+
+  it("leaves a user story the writer already finished unchanged", () => {
+    const result = rulesRefine({
+      title: "Roster export",
+      ticketType: "story",
+      description:
+        "<p>As a coordinator, I want to export the roster, so that event check-in is faster.</p><p>Problem:</p><ul><li>The roster screen cannot export.</li></ul><p>Solution:</p><ul><li>Add an export button on the roster screen.</li></ul>",
+      attachmentCount: 0,
+    });
+    const story = result.refinedHtml.slice(
+      result.refinedHtml.indexOf("<h2>User story</h2>"),
+      result.refinedHtml.indexOf("<h2>Problem</h2>"),
+    );
+    expect(story).toBe(
+      "<h2>User story</h2><p>As a coordinator, I want to export the roster, so that event check-in is faster.</p>",
+    );
+  });
+
   it("turns a bug description into concrete reproduction steps", () => {
     const result = rulesRefine({
       title: "Broken button",
