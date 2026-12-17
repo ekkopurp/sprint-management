@@ -244,8 +244,8 @@ function BacklogHeader({
         {archived
           ? "Archived tickets."
           : canEdit
-            ? "Left: not in a sprint. Right: upcoming sprints. Use + in the tab bar to create."
-            : "Left: not in a sprint. Right: upcoming sprints."}
+            ? "Left: not in a sprint. Filter that list by review status. Right: upcoming sprints. Use + in the tab bar to create."
+            : "Left: not in a sprint. Filter that list by review status. Right: upcoming sprints."}
       </p>
     </div>
   );

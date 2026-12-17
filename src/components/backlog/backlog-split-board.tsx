@@ -15,6 +15,11 @@ import {
   type BacklogMove,
 } from "@/lib/backlog/columns";
 import { moveBacklogTicketAction } from "@/lib/actions/sprint-actions";
+import {
+  BACKLOG_REVIEW_VIEWS,
+  matchesBacklogReviewView,
+  type BacklogReviewView,
+} from "@/lib/intake/review";
 import type {
   BacklogTicket,
   MemberRow,
@@ -53,10 +58,12 @@ export function BacklogSplitBoard({
   const [openSprints, setOpenSprints] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(plannedSprints.map((s) => [s.id, true])),
   );
+  const [reviewView, setReviewView] = useState<BacklogReviewView>("all");
 
   const backlog = generalBacklogTickets(optimisticTickets);
+  const visibleBacklog = backlog.filter((ticket) => matchesBacklogReviewView(ticket, reviewView));
   const columns = buildPlannedColumns(plannedSprints, optimisticTickets);
-  const backlogPoints = backlog.reduce((sum, t) => sum + (t.points ?? 0), 0);
+  const backlogPoints = visibleBacklog.reduce((sum, t) => sum + (t.points ?? 0), 0);
 
   function submitMove(move: BacklogMove) {
     const moving = optimisticTickets.find((t) => t.id === move.ticketId);
@@ -161,14 +168,38 @@ export function BacklogSplitBoard({
           aria-labelledby="general-backlog-heading"
           className="flex min-h-[28rem] flex-col border-b border-[var(--border)] lg:border-b-0 lg:border-r"
         >
-          <header className="flex items-baseline justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-            <h2 id="general-backlog-heading" className="text-base font-semibold text-[var(--ink)]">
-              Backlog{" "}
-              <span className="font-normal text-[var(--muted)]">({backlog.length})</span>
-            </h2>
-            {backlogPoints ? (
-              <p className="text-xs text-[var(--muted)]">{backlogPoints} pts</p>
-            ) : null}
+          <header className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="general-backlog-heading" className="text-base font-semibold text-[var(--ink)]">
+                Backlog{" "}
+                <span className="font-normal text-[var(--muted)]">({visibleBacklog.length})</span>
+              </h2>
+              {backlogPoints ? (
+                <p className="text-xs text-[var(--muted)]">{backlogPoints} pts</p>
+              ) : null}
+            </div>
+            <div role="tablist" aria-label="Backlog review" className="mt-2 flex flex-wrap gap-1">
+              {BACKLOG_REVIEW_VIEWS.map((view) => {
+                const count = backlog.filter((ticket) => matchesBacklogReviewView(ticket, view.id)).length;
+                const selected = reviewView === view.id;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className={`rounded-md px-2 py-1 text-xs font-medium ${
+                      selected
+                        ? "bg-white text-[var(--ink)] shadow-sm ring-1 ring-[var(--border)]"
+                        : "text-[var(--muted)] hover:bg-white/70 hover:text-[var(--ink)]"
+                    }`}
+                    onClick={() => setReviewView(view.id)}
+                  >
+                    {view.label} <span className="font-normal">({count})</span>
+                  </button>
+                );
+              })}
+            </div>
           </header>
           <ul
             className={`flex flex-1 flex-col gap-2 overflow-y-auto p-3 ${
@@ -176,7 +207,7 @@ export function BacklogSplitBoard({
             }`}
             {...listHandlers(null)}
           >
-            {backlog.map((ticket) => (
+            {visibleBacklog.map((ticket) => (
               <Fragment key={ticket.id}>
                 {target?.sprintId === null && target.beforeId === ticket.id ? (
                   <DropLine />
@@ -199,9 +230,9 @@ export function BacklogSplitBoard({
               </Fragment>
             ))}
             {target?.sprintId === null && target.beforeId === null ? <DropLine /> : null}
-            {backlog.length === 0 && target?.sprintId !== null ? (
+            {visibleBacklog.length === 0 && target?.sprintId !== null ? (
               <li className="px-1 py-8 text-center text-sm text-[var(--muted)]">
-                No tickets in the backlog.
+                {emptyBacklogMessage(reviewView)}
               </li>
             ) : null}
           </ul>
@@ -335,6 +366,12 @@ export function BacklogSplitBoard({
       </div>
     </div>
   );
+}
+
+function emptyBacklogMessage(view: BacklogReviewView): string {
+  if (view === "needs_review") return "No tickets need review.";
+  if (view === "reviewed") return "No reviewed intake tickets.";
+  return "No tickets in the backlog.";
 }
 
 function DropLine() {
