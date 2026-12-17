@@ -59,22 +59,23 @@ async function Epic({
 
   const workspace = await getWorkspaceAccess(workspaceSlug);
   if (!workspace) notFound();
-  const epic = await getEpicRecord(workspace.id, epicId);
+
+  const [epic, stages, members, sprints, totalsMap, ticketResult, candidates] =
+    await Promise.all([
+      getEpicRecord(workspace.id, epicId),
+      listWorkspaceStages(workspace.id),
+      listWorkspaceMembers(workspace.id),
+      listSprints(workspace.id),
+      epicTotals(workspace.id, epicId),
+      listEpicTickets(workspace.id, epicId),
+      listTicketsWithoutEpic(workspace.id),
+    ]);
   if (!epic) notFound();
 
   const archived = Boolean(epic.archived_at);
   const canEdit = canEditTickets(workspace.role) && !workspace.archived_at;
   const canChangeTickets = canEdit && !archived;
-
-  const [stages, members, sprints, totalsMap, { tickets, truncated }, candidates] =
-    await Promise.all([
-      listWorkspaceStages(workspace.id),
-      listWorkspaceMembers(workspace.id),
-      listSprints(workspace.id),
-      epicTotals(workspace.id, epic.id),
-      listEpicTickets(workspace.id, epic.id),
-      canChangeTickets ? listTicketsWithoutEpic(workspace.id) : Promise.resolve([]),
-    ]);
+  const { tickets, truncated } = ticketResult;
 
   const totals = totalsMap.get(epic.id) ?? EMPTY_EPIC_TOTALS;
   const overdue = !archived && isEpicOverdue(epic.target_date, totals);

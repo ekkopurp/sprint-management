@@ -2,6 +2,9 @@ import { cache } from "react";
 import { canCreateWorkspace } from "@/lib/rbac";
 import { ensureSuperAdminBootstrap } from "@/lib/super-admin/bootstrap";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/supabase/session";
+
+export { getCurrentUser } from "@/lib/supabase/session";
 import type {
   AdminMembershipRow,
   AdminPendingInvite,
@@ -17,15 +20,6 @@ import type {
 } from "@/types/app";
 import type { WorkspaceRole } from "@/types/database";
 
-/** Signed-in user for this request (null when signed out). Deduped per request. */
-export const getCurrentUser = cache(async () => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-});
-
 type MembershipRow = {
   role: WorkspaceRole;
   workspaces: {
@@ -36,21 +30,51 @@ type MembershipRow = {
   } | null;
 };
 
-export const isCurrentUserSuperAdmin = cache(async (): Promise<boolean> => {
-  await ensureSuperAdminBootstrap();
+export type CurrentProfile = {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_super_admin: boolean;
+};
+
+/** Profile row for the signed-in user. Deduped with the header and overview. */
+export const getCurrentProfile = cache(async (): Promise<CurrentProfile | null> => {
   const user = await getCurrentUser();
-  if (!user) return false;
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("email, display_name, avatar_url, is_super_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  return {
+    id: user.id,
+    email: (data?.email as string | undefined) ?? user.email ?? "",
+    display_name: (data?.display_name as string | null) ?? null,
+    avatar_url: (data?.avatar_url as string | null) ?? null,
+    is_super_admin: Boolean(data?.is_super_admin),
+  };
+});
+
+export const isCurrentUserSuperAdmin = cache(async (): Promise<boolean> => {
+  const profile = await getCurrentProfile();
+  if (!profile) return false;
+  // Already granted: don't write on every page view.
+  if (profile.is_super_admin) return true;
+  const granted = await ensureSuperAdminBootstrap();
+  if (!granted) return false;
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
     .select("is_super_admin")
-    .eq("id", user.id)
+    .eq("id", profile.id)
     .maybeSingle();
   return Boolean(data?.is_super_admin);
 });
 
 /** Memberships used for workspace-creation checks (not the Super Admin full list). */
-async function listOwnMemberships(
+const listOwnMemberships = cache(async function listOwnMemberships(
   userId: string,
 ): Promise<WorkspaceListItem[]> {
   const supabase = await createClient();
@@ -71,7 +95,7 @@ async function listOwnMemberships(
       role: row.role,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 
 /** Every workspace the user belongs to, including archived (callers filter). Super Admins see every workspace. */
 export const listMyWorkspaces = cache(
@@ -99,8 +123,10 @@ export const listMyWorkspaces = cache(
 export const currentUserCanCreateWorkspace = cache(async (): Promise<boolean> => {
   const user = await getCurrentUser();
   if (!user) return false;
-  const isSuperAdmin = await isCurrentUserSuperAdmin();
-  const memberships = await listOwnMemberships(user.id);
+  const [isSuperAdmin, memberships] = await Promise.all([
+    isCurrentUserSuperAdmin(),
+    listOwnMemberships(user.id),
+  ]);
   return canCreateWorkspace({ isSuperAdmin, memberships });
 });
 
@@ -111,20 +137,26 @@ export const getWorkspaceAccess = cache(
     if (!user) return null;
 
     const supabase = await createClient();
+    const superAdminPromise = isCurrentUserSuperAdmin();
     const { data: workspace } = await supabase
       .from("workspaces")
       .select("id, name, slug, archived_at, created_by")
       .eq("slug", slug)
       .maybeSingle();
-    if (!workspace) return null;
+    if (!workspace) {
+      await superAdminPromise;
+      return null;
+    }
 
-    const superAdmin = await isCurrentUserSuperAdmin();
-    const { data: membership } = await supabase
-      .from("workspace_members")
-      .select("role")
-      .eq("workspace_id", workspace.id)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const [{ data: membership }, superAdmin] = await Promise.all([
+      supabase
+        .from("workspace_members")
+        .select("role")
+        .eq("workspace_id", workspace.id)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      superAdminPromise,
+    ]);
     if (!membership && !superAdmin) return null;
 
     return {
@@ -138,7 +170,7 @@ export const getWorkspaceAccess = cache(
   },
 );
 
-export async function listWorkspaceStages(workspaceId: string) {
+export const listWorkspaceStages = cache(async function listWorkspaceStages(workspaceId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("kanban_stages")
@@ -151,7 +183,7 @@ export async function listWorkspaceStages(workspaceId: string) {
     position: number;
     is_done: boolean;
   }[];
-}
+});
 
 type MemberQueryRow = {
   id: string;
@@ -165,7 +197,7 @@ type MemberQueryRow = {
   } | null;
 };
 
-export async function listWorkspaceMembers(
+export const listWorkspaceMembers = cache(async function listWorkspaceMembers(
   workspaceId: string,
 ): Promise<MemberRow[]> {
   const supabase = await createClient();
@@ -184,7 +216,7 @@ export async function listWorkspaceMembers(
     display_name: row.profiles?.display_name ?? null,
     avatar_url: row.profiles?.avatar_url ?? null,
   }));
-}
+});
 
 /** Admin-only (RLS): pending invites for the members page. */
 export async function listPendingInvites(

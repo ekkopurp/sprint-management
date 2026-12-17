@@ -28,6 +28,7 @@ export function SettingsNav({
           <Link
             key={item.href}
             href={item.href}
+            prefetch
             aria-current={active ? "page" : undefined}
             className={`-mb-px border-b-2 px-3 py-2 text-sm ${
               active

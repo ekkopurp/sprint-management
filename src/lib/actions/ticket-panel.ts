@@ -36,15 +36,13 @@ export async function loadTicketPanelAction(
   if (!workspace || !user) return { error: "That ticket was not found." };
 
   const supabase = await createClient();
-  const { data: ticket } = await supabase
-    .from("tickets")
-    .select("id")
-    .eq("id", ticketId)
-    .eq("workspace_id", workspace.id)
-    .maybeSingle();
-  if (!ticket) return { error: "That ticket was not found." };
-
-  const [comments, attachmentRows] = await Promise.all([
+  const [ticketResult, comments, attachmentRows] = await Promise.all([
+    supabase
+      .from("tickets")
+      .select("id")
+      .eq("id", ticketId)
+      .eq("workspace_id", workspace.id)
+      .maybeSingle(),
     listTicketComments(ticketId),
     supabase
       .from("ticket_attachments")
@@ -52,38 +50,29 @@ export async function loadTicketPanelAction(
       .eq("ticket_id", ticketId)
       .order("created_at", { ascending: true }),
   ]);
+  if (!ticketResult.data) return { error: "That ticket was not found." };
 
-  const attachments: TicketAttachmentView[] = [];
-  let admin: ReturnType<typeof createAdminClient> | null = null;
-  for (const row of attachmentRows.data ?? []) {
-    const mime = String(row.mime_type ?? "");
-    const id = String(row.id);
-    if (mime.startsWith("image/")) {
-      attachments.push({
-        id,
-        file_name: String(row.file_name),
-        mime_type: mime,
-        url: `/api/ticket-images/${id}`,
-      });
-      continue;
-    }
-    let url: string | null = null;
-    try {
-      admin ??= createAdminClient();
-      const { data } = await admin.storage
-        .from("ticket-attachments")
-        .createSignedUrl(String(row.storage_path), 60 * 10);
-      url = data?.signedUrl ?? null;
-    } catch {
-      url = null;
-    }
-    attachments.push({
-      id,
-      file_name: String(row.file_name),
-      mime_type: mime,
-      url,
-    });
-  }
+  const attachments = await Promise.all(
+    (attachmentRows.data ?? []).map(async (row) => {
+      const mime = String(row.mime_type ?? "");
+      const id = String(row.id);
+      const file_name = String(row.file_name);
+      if (mime.startsWith("image/")) {
+        return { id, file_name, mime_type: mime, url: `/api/ticket-images/${id}` };
+      }
+      let url: string | null = null;
+      try {
+        const admin = createAdminClient();
+        const { data } = await admin.storage
+          .from("ticket-attachments")
+          .createSignedUrl(String(row.storage_path), 60 * 10);
+        url = data?.signedUrl ?? null;
+      } catch {
+        url = null;
+      }
+      return { id, file_name, mime_type: mime, url };
+    }),
+  );
 
   return {
     attachments,

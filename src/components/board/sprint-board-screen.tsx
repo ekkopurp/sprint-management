@@ -11,7 +11,7 @@ import {
   BACKLOG_CANDIDATE_LIMIT,
   BOARD_TICKET_LIMIT,
   listBacklogCandidates,
-  listBoardTickets,
+  listBoardTicketsForSprints,
   listSprintRecords,
 } from "@/lib/board/data";
 import {
@@ -80,7 +80,10 @@ export async function SprintBoardScreen({
   const needsBacklog = canEdit && laneSprints.some((sprint) => sprint.status !== "completed");
 
   const [ticketGroups, candidates] = await Promise.all([
-    Promise.all(laneSprints.map((sprint) => listBoardTickets(workspace.id, sprint.id))),
+    listBoardTicketsForSprints(
+      workspace.id,
+      laneSprints.map((sprint) => sprint.id),
+    ),
     needsBacklog ? listBacklogCandidates(workspace.id) : Promise.resolve([]),
   ]);
 

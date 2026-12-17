@@ -1,9 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
 
-/** Server Components / Server Actions client with cookie session. */
-export async function createClient() {
+/**
+ * Server Components / Server Actions client with cookie session.
+ * One client per request so session reads are not repeated.
+ */
+export const createClient = cache(async () => {
   const cookieStore = await cookies();
 
   return createServerClient(getSupabaseUrl(), getSupabaseAnonKey(), {
@@ -22,4 +26,4 @@ export async function createClient() {
       },
     },
   });
-}
+});

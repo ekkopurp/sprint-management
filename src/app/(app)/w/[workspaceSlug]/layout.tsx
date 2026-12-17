@@ -35,18 +35,21 @@ async function WorkspaceGate({
 
   const canCreate = canEditTickets(workspace.role) && !workspace.archived_at;
   const canInvite = canManageMembers(workspace.role) && !workspace.archived_at;
-  const createProps = canCreate
-    ? await loadCreateProps(workspace.id)
-    : undefined;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
-      <WorkspaceNav
-        slug={workspace.slug}
-        canCreate={canCreate}
-        canInvite={canInvite}
-        createProps={createProps}
-      />
+      <Suspense
+        fallback={
+          <WorkspaceNav slug={workspace.slug} canCreate={false} canInvite={false} />
+        }
+      >
+        <WorkspaceNavLoaded
+          workspaceId={workspace.id}
+          slug={workspace.slug}
+          canCreate={canCreate}
+          canInvite={canInvite}
+        />
+      </Suspense>
       {workspace.archived_at ? (
         <p
           role="status"
@@ -60,6 +63,28 @@ async function WorkspaceGate({
       ) : null}
       {children}
     </div>
+  );
+}
+
+async function WorkspaceNavLoaded({
+  workspaceId,
+  slug,
+  canCreate,
+  canInvite,
+}: {
+  workspaceId: string;
+  slug: string;
+  canCreate: boolean;
+  canInvite: boolean;
+}) {
+  const createProps = canCreate ? await loadCreateProps(workspaceId) : undefined;
+  return (
+    <WorkspaceNav
+      slug={slug}
+      canCreate={canCreate}
+      canInvite={canInvite}
+      createProps={createProps}
+    />
   );
 }
 

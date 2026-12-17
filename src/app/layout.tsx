@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { SkipLink } from "@/components/layout/skip-link";
 import { SupabaseConfigProvider } from "@/components/supabase/supabase-config-provider";
@@ -22,18 +23,31 @@ export const metadata: Metadata = {
 };
 
 /**
- * Root layout must read env at request time. With Cache Components, a prerendered
- * static shell can otherwise bake empty SupabaseConfigProvider props when
- * NEXT_PUBLIC_* is not available during the shell pass — the browser then throws
- * "Missing Supabase URL or anon key" on Sign in.
+ * Root layout stays a static shell. Supabase URL and anon key are still read at
+ * request time (so a prerender cannot bake empty config), but that read sits
+ * inside Suspense. Awaiting it on the layout itself blocked every click until
+ * the whole server render finished.
  */
-export const instant = false;
-
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  return (
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="flex min-h-full flex-col">
+        <Suspense fallback={null}>
+          <RuntimeShell>{children}</RuntimeShell>
+        </Suspense>
+      </body>
+    </html>
+  );
+}
+
+async function RuntimeShell({ children }: { children: React.ReactNode }) {
   await connection();
   const supabaseUrl = getSupabaseUrl();
   const supabaseAnonKey = getSupabaseAnonKey();
@@ -43,27 +57,17 @@ export default async function RootLayout({
   });
 
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-      data-supabase-url={supabaseUrl}
-      data-supabase-anon-key={supabaseAnonKey}
-    >
-      <head>
-        {/* Runs before hydration / client modules; complements the provider. */}
-        <script
-          // Anon/publishable key is public by design (same as NEXT_PUBLIC_*).
-          dangerouslySetInnerHTML={{
-            __html: `globalThis.__SPRINT_SUPABASE__=${bootstrap};`,
-          }}
-        />
-      </head>
-      <body className="flex min-h-full flex-col">
-        <SupabaseConfigProvider url={supabaseUrl} anonKey={supabaseAnonKey}>
-          <SkipLink />
-          {children}
-        </SupabaseConfigProvider>
-      </body>
-    </html>
+    <>
+      <script
+        // Anon/publishable key is public by design (same as NEXT_PUBLIC_*).
+        dangerouslySetInnerHTML={{
+          __html: `globalThis.__SPRINT_SUPABASE__=${bootstrap};`,
+        }}
+      />
+      <SupabaseConfigProvider url={supabaseUrl} anonKey={supabaseAnonKey}>
+        <SkipLink />
+        {children}
+      </SupabaseConfigProvider>
+    </>
   );
 }

@@ -54,15 +54,17 @@ async function Ticket({
   ]);
   if (!workspace || !user) notFound();
 
-  const ticket = await getTicketByNumber(workspace.id, Number(ticketNumber));
-  if (!ticket) notFound();
-
-  const [members, sprints, epics, tagResult, groupResult, comments, intake] = await Promise.all([
+  const [members, sprints, epics, tagResult, groupResult, ticket] = await Promise.all([
     listWorkspaceMembers(workspace.id),
     listSprints(workspace.id),
     listEpicOptions(workspace.id),
     listWorkspaceTags(workspace.id),
     listWorkspaceSprintGroups(workspace.id),
+    getTicketByNumber(workspace.id, Number(ticketNumber)),
+  ]);
+  if (!ticket) notFound();
+
+  const [comments, intake] = await Promise.all([
     listTicketComments(ticket.id),
     loadIntakeTicketDetails(ticket.id),
   ]);

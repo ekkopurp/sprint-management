@@ -60,6 +60,7 @@ export function WorkspaceSwitcher({
               <li key={w.id}>
                 <Link
                   href={`/w/${w.slug}`}
+                  prefetch
                   onClick={close}
                   className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[var(--surface-2)] ${
                     w.slug === slug

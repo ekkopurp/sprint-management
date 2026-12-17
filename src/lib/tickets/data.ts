@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { listSprintRecords } from "@/lib/board/data";
 import { loadSprintGroupIdsByTicket } from "@/lib/sprint-groups/data";
@@ -66,7 +67,7 @@ async function withAssigneesAndTags(tickets: BacklogTicket[]): Promise<TicketLis
 }
 
 /** Every non-archived sprint, newest first (callers decide which are assignable). */
-export async function listSprints(
+export const listSprints = cache(async function listSprints(
   workspaceId: string,
 ): Promise<SprintOption[]> {
   const supabase = await createClient();
@@ -77,7 +78,7 @@ export async function listSprints(
     .is("archived_at", null)
     .order("created_at", { ascending: false });
   return (data ?? []) as SprintOption[];
-}
+});
 
 /**
  * Upcoming (planned) sprints for the Backlog split view: newest created at the top.
@@ -128,7 +129,7 @@ export async function listPlanningTickets(
 }
 
 /** Every epic, open ones first (A to Z), then archived ones. Pickers hide the archived ones. */
-export async function listEpicOptions(workspaceId: string): Promise<EpicOption[]> {
+export const listEpicOptions = cache(async function listEpicOptions(workspaceId: string): Promise<EpicOption[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("epics")
@@ -148,14 +149,14 @@ export async function listEpicOptions(workspaceId: string): Promise<EpicOption[]
     archived: row.archived_at !== null,
   }));
   return [...options.filter((e) => !e.archived), ...options.filter((e) => e.archived)];
-}
+});
 
 export type WorkspaceTagsResult = {
   tags: TagOption[];
   unavailable: boolean;
 };
 
-export async function listWorkspaceTags(
+export const listWorkspaceTags = cache(async function listWorkspaceTags(
   workspaceId: string,
 ): Promise<WorkspaceTagsResult> {
   const supabase = await createClient();
@@ -172,7 +173,7 @@ export async function listWorkspaceTags(
     ),
     unavailable: false,
   };
-}
+});
 
 export async function listTickets(
   workspaceId: string,
