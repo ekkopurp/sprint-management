@@ -108,12 +108,6 @@ function section(title: string, body: string): string {
   return `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(body).replace(/\n/g, "<br>")}</p>`;
 }
 
-function clip(value: string, max = 360): string {
-  const clean = value.replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 1).trim()}…`;
-}
-
 function splitSentences(text: string): string[] {
   return text
     .split(/\n+|(?<=[.!?])\s+/)
@@ -149,20 +143,41 @@ function desiredOutcome(value: string): string {
     .replace(/\bfails\b/gi, "succeeds");
 }
 
-function screenName(text: string): string | undefined {
-  const match = text.match(/\b([A-Za-z][\w'-]*)\s+(page|screen|form)\b/i);
-  if (!match || /^(?:the|a|an|on|in|of|for|to|and)$/i.test(match[1])) return undefined;
-  return `${match[1]} ${match[2].toLowerCase()}`;
+const SURFACE_RE =
+  /\b(?:the\s+|a\s+|an\s+)?((?:[a-z0-9][\w'-]*\s+){0,3})(page|screen|form|button|section|field|menu|dashboard|report|export|email|modal|dialog)\b/gi;
+
+function surfacesIn(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(SURFACE_RE)) {
+    const words = `${match[1] ?? ""}${match[2]}`
+      .replace(/^(?:(?:on|in|of|for|to|from|with|at|by|the|a|an)\s+)+/i, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (!words || /^(?:page|screen|form)$/.test(words)) continue;
+    if (!found.includes(words)) found.push(words);
+  }
+  return found;
 }
 
-function actorFrom(text: string): string {
+function placeFrom(surfaces: string[]): string | undefined {
+  return surfaces.find((surface) => /\b(page|screen|form|dashboard|modal|dialog)\b/.test(surface));
+}
+
+function controlFrom(surfaces: string[]): string | undefined {
+  return surfaces.find((surface) => /\b(button|link|field|menu|section)\b/.test(surface));
+}
+
+/** A person named by the draft. A generic "user" is not assumed. */
+function actorFrom(text: string): string | undefined {
   const explicit = text.match(/\bas an?\s+([^,.]{2,40})/i);
   if (explicit) return explicit[1].trim().toLowerCase();
-  if (/\bdonors?\b/i.test(text)) return "donor";
-  if (/\bfinance\b/i.test(text)) return "finance admin";
+  if (/\bfinance admins?\b/i.test(text)) return "finance admin";
   if (/\badmins?\b/i.test(text)) return "admin";
+  if (/\bdonors?\b/i.test(text)) return "donor";
   if (/\bcustomers?\b/i.test(text)) return "customer";
-  return "user";
+  if (/\busers?\b/i.test(text)) return "user";
+  return undefined;
 }
 
 function article(actor: string): string {
@@ -170,119 +185,140 @@ function article(actor: string): string {
   return /^[aeiou]/i.test(actor) ? "an" : "a";
 }
 
-function goalFrom(title: string, text: string): string {
-  const want = text.match(/\bi want(?: to)?\s+([^.]{3,140})/i);
-  if (want) {
-    const goal = want[1].trim().replace(/^to\s+/i, "");
-    return /^(?:a|an|the)\b/i.test(goal) ? `have ${goal}` : goal;
-  }
-  if (/\bbutton\b/i.test(text) && /page|screen|form/i.test(`${title} ${text}`)) {
-    const place = screenName(text) ?? "screen in this request";
-    return `use a working button on the ${place}`;
-  }
-  const name = title.trim();
-  return name ? `complete the change for ${name}` : "complete this request";
+function contentSentences(text: string): string[] {
+  return splitSentences(text).filter((part) => part.length >= 25 && /[a-z]/i.test(part));
 }
 
-function benefitFrom(title: string, text: string, actor: string): string {
-  const soThat = text.match(/\bso that\s+([^.]{3,160})/i);
-  if (soThat) return soThat[1].trim();
-  const blocked = text.match(
-    /\b(?:donors?|users?|customers?|admins?|people)\b[^.]{0,60}\b(?:cannot|can't|unable to)\s+([^.]{3,80})/i,
+function isProblemSentence(value: string): boolean {
+  return isFailure(value) || /\b(the problem|currently|missing|broken|error|unable)\b/i.test(value);
+}
+
+function isResolutionSentence(value: string): boolean {
+  return (
+    !isFailure(value) &&
+    /\b(should|will|fix|add|allow|enable|implement|resolve|expected|needs? (?:a|an|the|to))\b/i.test(value)
   );
-  if (blocked) {
-    const who = /\bdonors?\b/i.test(blocked[0])
-      ? "donors"
-      : /\busers?\b/i.test(blocked[0])
-        ? "users"
-        : /\bcustomers?\b/i.test(blocked[0])
-          ? "customers"
-          : "they";
-    return `${who} can ${blocked[1].trim()}`;
-  }
-  const valued = splitSentences(text).find((sentence) => BUSINESS_VALUE_RE.test(sentence));
-  if (valued) return valued.replace(/[.!?]+$/, "");
-  const name = title.trim() || "this work";
-  return `${actor}s are no longer blocked on ${name}`;
 }
 
-function problemFrom(title: string, text: string): string {
-  const hits = splitSentences(text).filter(
-    (sentence) => PROBLEM_RE.test(sentence) || /\b(broken|does not|doesn't|unable)\b/i.test(sentence),
+function blockedAction(text: string): string | undefined {
+  const match = text.match(
+    /\b(?:donors?|users?|customers?|admins?|people|finance admins?)\b[^.]{0,80}\b(?:cannot|can't|unable to)\s+([^.]{3,80})/i,
   );
-  if (hits.length) return joinSentences(hits);
-  const name = title.trim() || "this request";
-  if (text.trim()) {
-    return `The current experience for ${name} does not cover what the draft asks for: ${clip(text)}.`;
+  return match?.[1].trim().replace(/[.!?]+$/, "");
+}
+
+function soThat(text: string): string | undefined {
+  const match = text.match(/\bso that\s+([^.]{3,160})/i);
+  return match?.[1].trim();
+}
+
+function explicitWant(text: string): string | undefined {
+  const match = text.match(/\bi want(?: to)?\s+([^.]{3,140})/i);
+  if (!match) return undefined;
+  const goal = match[1].trim().replace(/^to\s+/i, "");
+  return /^(?:a|an|the)\b/i.test(goal) ? `have ${goal}` : goal;
+}
+
+function valueBenefit(sentenceText: string): string {
+  return sentenceText
+    .replace(/^this\b/i, "it")
+    .replace(/^that\b/i, "it")
+    .replace(/[.!?]+$/, "")
+    .trim();
+}
+
+function kept(heading: string, sentences: string[]): string {
+  return section(heading, joinSentences(sentences));
+}
+
+function guidance(heading: string, message: string): string {
+  return `<h2>${escapeHtml(heading)}</h2><p><strong>Add detail:</strong> ${escapeHtml(message)}</p>`;
+}
+
+function suggested(heading: string, copy: string): string {
+  return `<h2>${escapeHtml(heading)}</h2><p><strong>Suggested copy:</strong> ${escapeHtml(sentence(copy))}</p>`;
+}
+
+function listHtml(items: string[]): string {
+  return `<ol>${items.map((item) => `<li>${escapeHtml(sentence(item.replace(/[.!?]+$/, "")))}</li>`).join("")}</ol>`;
+}
+
+function summaryGuidance(title: string): string {
+  const place = placeFrom(surfacesIn(title));
+  const control = controlFrom(surfacesIn(title));
+  const clue = place ?? control;
+  if (clue) {
+    return `The title points at the ${clue}, but a title is not a description of the work. Write a full sentence that says who this is for, what should change there, and what is different when the work is done.`;
   }
-  return `The current experience for ${name} needs to change.`;
+  return "The title is not a description of the work. Write a full sentence that says who this is for, which part of the product it changes, and what is different when the work is done.";
 }
 
-function resolutionFrom(title: string, text: string): string {
-  const hits = splitSentences(text).filter((part) => RESOLUTION_RE.test(part) && !isFailure(part));
-  if (hits.length) return joinSentences(hits);
-  const name = title.trim() || "this request";
-  if (text.trim() && isFailure(text)) {
-    const outcome = uncapitalize(desiredOutcome(clip(text)).replace(/[.!?]+$/, ""));
-    return sentence(`When this is done, ${outcome}`);
-  }
-  return sentence(`Deliver ${name} so that ${benefitFrom(title, text, actorFrom(text))}`);
-}
-
-function boundaryFrom(title: string, text: string): { frontend: string; backend: string } {
-  const parts = splitSentences(text);
-  const frontendHits = parts.filter((part) => FRONTEND_RE.test(part) && !isFailure(part));
-  const backendHits = parts.filter((part) => BACKEND_RE.test(part) && !isFailure(part));
-  const place = screenName(text) ?? (title.trim() || "the related screen");
-  const outcome = text.trim() && isFailure(text)
-    ? uncapitalize(desiredOutcome(clip(text)).replace(/[.!?]+$/, ""))
-    : benefitFrom(title, text, actorFrom(text));
-  return {
-    frontend: frontendHits.length
-      ? `The screen change follows the draft: ${joinSentences(frontendHits)}`
-      : sentence(`On the ${place}, change what the person sees and uses. The result is that ${outcome}`),
-    backend: backendHits.length
-      ? `The server change follows the draft: ${joinSentences(backendHits)}`
-      : sentence(`Behind that screen, store and return the data the ${place} needs. The result is that ${outcome}`),
-  };
-}
-
-function valueFrom(text: string, benefit: string): string {
-  const hits = splitSentences(text).filter((sentence) => BUSINESS_VALUE_RE.test(sentence));
-  if (hits.length) return joinSentences(hits);
-  return `This improves operational efficiency because ${benefit}.`;
-}
-
-function userStoryFrom(title: string, text: string): string {
+function userStoryCopy(text: string, surfaces: string[], valueSentences: string[]): string | undefined {
   const existing = text.match(/\bas an?\b[\s\S]{0,200}\bso that\b[^.]*/i);
   if (existing && USER_STORY_RE.test(existing[0])) {
     const story = existing[0].trim();
     return /[.!?]$/.test(story) ? story : `${story}.`;
   }
   const actor = actorFrom(text);
-  return `As ${article(actor)} ${actor}, I want to ${goalFrom(title, text)}, so that ${benefitFrom(title, text, actor)}.`;
+  if (!actor) return undefined;
+  const want = explicitWant(text);
+  const because = soThat(text);
+  if (want && because) {
+    return `As ${article(actor)} ${actor}, I want to ${want}, so that ${because}.`;
+  }
+  const action = blockedAction(text);
+  const place = placeFrom(surfaces);
+  const control = controlFrom(surfaces);
+  if (action && control && isFailure(text)) {
+    const where = place ? ` on the ${place}` : "";
+    return `As ${article(actor)} ${actor}, I want to use the ${control}${where}, so that I can ${action}.`;
+  }
+  if (action && valueSentences.length) {
+    const where = place && !action.toLowerCase().includes(place) ? ` on the ${place}` : "";
+    return `As ${article(actor)} ${actor}, I want to ${action}${where}, so that ${valueBenefit(valueSentences[0])}.`;
+  }
+  return undefined;
 }
 
-function stepsFrom(title: string, text: string): string {
-  const numbered = [...text.matchAll(/(?:^|\n)\s*(?:\d+[.)]|step\s*\d+)\s+([^\n]+)/gi)].map((match) =>
-    match[1].trim(),
+function resolutionCopy(problemSentences: string[]): string | undefined {
+  const source = problemSentences.find((part) => isFailure(part));
+  if (!source) return undefined;
+  const flipped = desiredOutcome(source).replace(/[.!?]+$/, "");
+  if (flipped.toLowerCase() === source.replace(/[.!?]+$/, "").toLowerCase()) return undefined;
+  return `When this is done, ${uncapitalize(flipped)}`;
+}
+
+function pluralPeople(actor: string | undefined): string {
+  if (!actor) return "people";
+  if (/\s/.test(actor)) return `${actor}s`;
+  return actor.endsWith("s") ? actor : `${actor}s`;
+}
+
+function frontendCopy(text: string, surfaces: string[]): string | undefined {
+  const place = placeFrom(surfaces);
+  const control = controlFrom(surfaces);
+  if (!place || !control || !isFailure(text)) return undefined;
+  const action = blockedAction(text);
+  if (!action) return `On the ${place}, the ${control} should work`;
+  return `On the ${place}, the ${control} should let ${pluralPeople(actorFrom(text))} ${action}`;
+}
+
+function quotedCopy(text: string): string[] {
+  return [...text.matchAll(/[“"]([^”"]{2,160})[”"]/g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+}
+
+function needsVisibleCopy(text: string): boolean {
+  return /\b(copy|wording|microcopy|placeholder|headline|error message|button text|empty state|should say|label(?:ed|led)?)\b/i.test(
+    text,
   );
-  const place = screenName(text) ?? (title.trim() || "affected screen");
-  const items = numbered.length
-    ? numbered
-    : [
-        `Open the ${place}.`,
-        /\bbutton\b/i.test(text)
-          ? "Use the button described in the draft."
-          : `Try the action described for ${title.trim() || "this ticket"}.`,
-        problemFrom(title, text),
-      ];
-  return `<ol>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ol>`;
 }
 
 /**
- * Rewrite the draft into the sections a ticket should have.
- * Missing sections are filled from the title and description, not left as blank prompts.
+ * Arrange the draft into ticket sections.
+ * Existing sentences stay intact. New wording is labeled suggested copy.
+ * A section that the draft cannot support asks for the missing detail.
  */
 export function buildRulesRefinedHtml(input: {
   title: string;
@@ -291,21 +327,138 @@ export function buildRulesRefinedHtml(input: {
 }): string {
   const text = htmlToPlainText(input.description) || input.description.trim();
   const title = input.title.trim();
-  const problem = problemFrom(title, text);
-  const boundary = boundaryFrom(title, text);
+  const sentences = contentSentences(text);
+  const surfaces = surfacesIn(`${title}\n${text}`);
+  const describedSurfaces = surfacesIn(text);
+  const valueSentences = sentences.filter((part) => BUSINESS_VALUE_RE.test(part) && !isFailure(part));
+  const backendSentences = sentences.filter(
+    (part) => BACKEND_RE.test(part) && !valueSentences.includes(part) && !isProblemSentence(part),
+  );
+  const frontendSentences = sentences.filter(
+    (part) =>
+      FRONTEND_RE.test(part) &&
+      !isProblemSentence(part) &&
+      !valueSentences.includes(part) &&
+      !backendSentences.includes(part),
+  );
+  const resolutionSentences = sentences.filter(
+    (part) =>
+      isResolutionSentence(part) &&
+      !valueSentences.includes(part) &&
+      !backendSentences.includes(part) &&
+      !frontendSentences.includes(part),
+  );
+  const problemSentences = sentences.filter(
+    (part) =>
+      isProblemSentence(part) &&
+      !valueSentences.includes(part) &&
+      !backendSentences.includes(part) &&
+      !frontendSentences.includes(part) &&
+      !resolutionSentences.includes(part),
+  );
+  const used = new Set([
+    ...valueSentences,
+    ...backendSentences,
+    ...frontendSentences,
+    ...resolutionSentences,
+    ...problemSentences,
+  ]);
+  const leftover = sentences.filter((part) => !used.has(part) && !USER_STORY_RE.test(part));
+  const longer = sentences.length >= 2 || text.length >= 280;
+  const story = userStoryCopy(text, describedSurfaces.length ? describedSurfaces : surfaces, valueSentences);
+  const storyIsOriginal = Boolean(story && USER_STORY_RE.test(text) && text.toLowerCase().includes(story.toLowerCase().slice(0, 24)));
+  const flipped = resolutionSentences.length ? undefined : resolutionCopy(problemSentences);
+  const screenChange = frontendSentences.length ? undefined : frontendCopy(text, describedSurfaces);
+
   const parts = [
-    section("Summary", title || "Untitled request"),
-    section("User story", userStoryFrom(title, text)),
-    section("Problem", problem),
-    section("Intended resolution", resolutionFrom(title, text)),
-    section("Frontend", boundary.frontend),
-    section("Backend", boundary.backend),
-    section("Business value", valueFrom(text, benefitFrom(title, text, actorFrom(text)))),
+    problemSentences.length
+      ? kept("Summary", problemSentences.slice(0, 2))
+      : sentences.length
+        ? kept("Summary", sentences.slice(0, 2))
+        : guidance("Summary", summaryGuidance(title)),
+    story
+      ? storyIsOriginal
+        ? section("User story", story)
+        : suggested("User story", story)
+      : guidance(
+          "User story",
+          "Name the person this is for, what they need to do, and why it matters. Use the form: As a [person], I want to [action], so that [result].",
+        ),
+    problemSentences.length
+      ? kept("Problem", problemSentences)
+      : guidance(
+          "Problem",
+          "Describe what happens today. Name the part of the product and what is wrong or missing.",
+        ),
+    resolutionSentences.length
+      ? kept("Intended resolution", resolutionSentences)
+      : flipped
+        ? suggested("Intended resolution", flipped)
+        : guidance(
+            "Intended resolution",
+            "Describe what should be true when the work is done, in a full sentence.",
+          ),
+    frontendSentences.length
+      ? kept("Frontend", frontendSentences)
+      : screenChange
+        ? suggested("Frontend", screenChange)
+        : guidance(
+            "Frontend",
+            "Name the screen and what the person should see or select. If nothing on screen changes, say that.",
+          ),
+    backendSentences.length
+      ? kept("Backend", backendSentences)
+      : guidance(
+          "Backend",
+          "Say what must change on the server, in stored data, or in an integration. If this is only a change to what people see, say that.",
+        ),
+    valueSentences.length
+      ? kept("Business value", valueSentences)
+      : guidance(
+          "Business value",
+          "Say the result this creates, such as more completed tasks, less manual work, or a lower cost. The draft does not state that result yet.",
+        ),
   ];
+
   if (input.ticketType === "bug") {
-    parts.push(`<h2>Steps to reproduce</h2>${stepsFrom(title, text)}`);
+    const numbered = [...text.matchAll(/(?:^|\n)\s*(?:\d+[.)]|step\s*\d+)\s+([^\n]+)/gi)].map((match) =>
+      match[1].trim(),
+    );
+    const place = placeFrom(describedSurfaces);
+    if (numbered.length) {
+      parts.push(`<h2>Steps to reproduce</h2>${listHtml(numbered)}`);
+    } else if (place && problemSentences.length) {
+      const control = controlFrom(describedSurfaces);
+      parts.push(
+        `<h2>Steps to reproduce</h2><p><strong>Suggested copy:</strong></p>${listHtml([
+          `Open the ${place}`,
+          control ? `Use the ${control} on that screen` : "Take the action that should work",
+          problemSentences[0],
+        ])}`,
+      );
+    } else {
+      parts.push(
+        guidance(
+          "Steps to reproduce",
+          "List the steps a teammate can follow: which screen to open, what to select, and what happens instead.",
+        ),
+      );
+    }
   }
-  if (text && !problem.includes(text.trim())) parts.push(section("Details from the draft", text));
+
+  if (needsVisibleCopy(text) || quotedCopy(text).length) {
+    const quotes = quotedCopy(text);
+    parts.push(
+      quotes.length
+        ? suggested("Suggested copy", quotes.map((quote) => `“${quote}”`).join(" "))
+        : guidance(
+            "Suggested copy",
+            "Write the exact words people should see, including the label or message and what it replaces.",
+          ),
+    );
+  }
+
+  if (longer && leftover.length) parts.push(kept("Other details", leftover));
   return sanitizeIntakeHtml(parts.join(""));
 }
 
@@ -328,7 +481,7 @@ export function rulesRefine(input: {
 }
 
 function isPlaceholderDraft(html: string): boolean {
-  return /\[(?:role|goal|benefit)\]|replace the brackets|describe the problem|describe the screens|describe the first step|describe what you expected/i.test(
+  return /\[(?:role|goal|benefit)\]|replace the brackets|describe the problem|describe the screens|describe the first step|describe what you expected|complete the change for|no longer blocked on|current experience for/i.test(
     html,
   );
 }
@@ -376,7 +529,7 @@ export async function refineTicketDraft(input: {
           {
             role: "system",
             content:
-              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, u, ul, ol, li, h2, h3, and a. Write a complete draft with headings for Summary, User story, Problem, Intended resolution, Frontend, Backend, and Business value. Fill every section from the title and description, including details that are only implied. For a bug, add numbered steps to reproduce from the screen and failure in the draft. Do not leave bracket placeholders or tell the submitter to fill a section in.",
+              "You refine product ticket drafts. Return JSON only with keys findings, refinedHtml, and warnings. findings is an array of {criterion, severity, message}. criterion is one of readability, scope, user_story, business_value, bug_replication, attachments. Check: readable structure; problem, intended resolution, and frontend vs backend boundary; user story syntax for Story tickets; explicit business value; bug replication steps when type is bug; attachments when the description refers to visual or UI details. refinedHtml may use only p, br, strong, em, u, ul, ol, li, h2, h3, and a. Use headings for Summary, User story, Problem, Intended resolution, Frontend, Backend, and Business value. Do not paste the ticket title into a sentence. Read what the title refers to and which part of the product the description actually names, then write grammatical sentences from that. When the description is a paragraph or longer, keep its sentences and meaning and place them under the right headings. When you write a sentence that was not in the draft, begin that paragraph with \"Suggested copy:\". When a section cannot be written without guessing a role, a backend change, a business result, or a screen, do not invent it. Under that heading write \"Add detail:\" and one sentence saying what the submitter should add. For a bug, write numbered steps only when the draft names the screen and the failure. If the draft needs words a person will see on screen, add a Suggested copy heading with those words, or ask for the exact wording.",
           },
           {
             role: "user",

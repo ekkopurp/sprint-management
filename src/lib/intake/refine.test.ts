@@ -40,21 +40,24 @@ describe("refinement criteria", () => {
     expect(findings.map((finding) => finding.criterion)).not.toContain("business_value");
   });
 
-  it("builds a refined draft", () => {
+  it("asks for detail instead of pasting a thin title into sentences", () => {
     const result = rulesRefine({
       title: "Hosted Page",
       ticketType: "story",
       description: "Need a change",
       attachmentCount: 0,
     });
-    expect(result.refinedHtml).toContain("Hosted Page");
-    expect(result.refinedHtml).toMatch(/As a user, I want to complete the change for Hosted Page/i);
-    expect(result.refinedHtml).not.toMatch(/donor|donation revenue/i);
-    expect(result.refinedHtml).not.toMatch(/replace the brackets|describe the problem|\[role\]/i);
+    const html = result.refinedHtml;
+    expect(html).toMatch(/Add detail:/);
+    expect(html).toMatch(/title points at the hosted page/i);
+    expect(html).not.toMatch(/complete the change for|no longer blocked on|Deliver Hosted Page/i);
+    expect(html).not.toMatch(/As a user, I want/i);
+    expect(html).not.toMatch(/donor|donation revenue|operational efficiency/i);
+    expect(html).not.toMatch(/replace the brackets|describe the problem|\[role\]/i);
     expect(result.findings.length).toBeGreaterThan(0);
   });
 
-  it("fills missing sections from the draft instead of leaving prompts", () => {
+  it("writes suggested copy from a clear description and leaves unsupported sections open", () => {
     const result = rulesRefine({
       title: "Hosted Page checkout",
       ticketType: "story",
@@ -62,18 +65,49 @@ describe("refinement criteria", () => {
       attachmentCount: 0,
     });
     const html = result.refinedHtml;
-    expect(html).toMatch(/As a donor, I want to use a working button on the hosted page, so that donors can finish checkout/i);
-    expect(html).toMatch(/button on the hosted page screen is broken/i);
-    expect(html).toMatch(/When this is done, the button on the hosted page screen works, so donors can finish checkout/i);
-    expect(html).toMatch(/On the hosted page, change what the person sees and uses\. The result is that the button/i);
-    expect(html).toMatch(/store and return the data the hosted page needs/i);
-    expect(html).not.toContain("Details from the draft");
-    expect(html).toMatch(/operational efficiency because donors can finish checkout/i);
+    expect(html).toMatch(
+      /Suggested copy:[\s\S]*As a donor, I want to use the button on the hosted page, so that I can finish checkout/i,
+    );
+    expect(html).toMatch(/button on the hosted page screen is broken, so donors cannot finish checkout/i);
+    expect(html).toMatch(
+      /Suggested copy:[\s\S]*When this is done, the button on the hosted page screen works, so donors can finish checkout/i,
+    );
+    expect(html).toMatch(/On the hosted page, the button should let donors finish checkout/i);
+    expect(html).toMatch(/<h2>Backend<\/h2><p><strong>Add detail:<\/strong>/);
+    expect(html).toMatch(/<h2>Business value<\/h2><p><strong>Add detail:<\/strong>/);
+    expect(html).not.toMatch(/store and return the data|operational efficiency|complete the change for/i);
     expect(html).not.toMatch(/donation revenue|hosted donation page/i);
-    expect(html).not.toMatch(/request in the draft is true/i);
-    expect(html).toContain("<h2>Frontend</h2>");
-    expect(html).toContain("<h2>Backend</h2>");
-    expect(html).not.toMatch(/describe the|replace the brackets|\[goal\]/i);
+    expect(html).not.toContain("Details from the draft");
+  });
+
+  it("keeps a longer description intact under the matching sections", () => {
+    const result = rulesRefine({
+      title: "Payroll export",
+      ticketType: "story",
+      description:
+        "Finance admins cannot export payroll giving from the reports page. The export should download a spreadsheet. The server needs a report endpoint. This saves time during month-end review.",
+      attachmentCount: 0,
+    });
+    const html = result.refinedHtml;
+    expect(html).toContain("Finance admins cannot export payroll giving from the reports page.");
+    expect(html).toContain("The export should download a spreadsheet.");
+    expect(html).toContain("The server needs a report endpoint.");
+    expect(html).toContain("This saves time during month-end review.");
+    expect(html).toMatch(/<h2>Problem<\/h2>[\s\S]*cannot export payroll giving/);
+    expect(html).toMatch(/<h2>Intended resolution<\/h2>[\s\S]*download a spreadsheet/);
+    expect(html).toMatch(/<h2>Backend<\/h2>[\s\S]*report endpoint/);
+    expect(html).toMatch(/<h2>Business value<\/h2>[\s\S]*saves time during month-end review/);
+    expect(html).not.toMatch(/complete the change for Payroll export/i);
+  });
+
+  it("includes suggested wording when the ticket needs new on-screen copy", () => {
+    const result = rulesRefine({
+      title: "Checkout button label",
+      ticketType: "story",
+      description: 'The checkout button label is unclear. The button should say "Finish checkout".',
+      attachmentCount: 0,
+    });
+    expect(result.refinedHtml).toMatch(/<h2>Suggested copy<\/h2>[\s\S]*Finish checkout/);
   });
 
   it("turns a bug description into concrete reproduction steps", () => {
@@ -85,6 +119,7 @@ describe("refinement criteria", () => {
     });
     expect(result.refinedHtml).toContain("<h2>Steps to reproduce</h2>");
     expect(result.refinedHtml).toMatch(/Open the checkout screen/i);
-    expect(result.refinedHtml).not.toMatch(/Describe the first step/i);
+    expect(result.refinedHtml).toMatch(/Use the button on that screen/i);
+    expect(result.refinedHtml).not.toMatch(/Broken button|Describe the first step/i);
   });
 });
